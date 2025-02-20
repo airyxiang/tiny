@@ -33,11 +33,24 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         *)
-            files+=("$1")
+            # 展开通配符
+            for match in $1; do
+                if [ -e "$match" ]; then
+                    files+=("$match")
+                else
+                    echo "警告: 找不到匹配的文件: $1"
+                fi
+            done
             shift
             ;;
     esac
 done
+
+# 如果没有找到任何匹配的文件
+if [ ${#files[@]} -eq 0 ]; then
+    echo "错误: 没有找到任何匹配的文件"
+    exit 1
+fi
 
 function rmv() {
     local file="$1"
