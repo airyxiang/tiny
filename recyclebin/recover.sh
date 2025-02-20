@@ -11,8 +11,8 @@ if [ $# -eq 0 ]; then
     exit 1
 fi
 
-# 获取目标行
-tline=$(awk "NR==$1" $subindex)
+# 获取目标行（使用与 list.sh 相同的排序逻辑）
+tline=$(cat "$subindex" | sort -k2,2 -r | awk "NR==$1")
 
 if [ -z "$tline" ]; then
     echo "错误: 未找到编号为 $1 的记录"
