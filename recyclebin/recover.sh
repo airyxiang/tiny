@@ -4,61 +4,89 @@
 recyclebin="${HOME}/.recyclebin"
 subindex="$recyclebin""/."'subindex'
 
-lsbin() {
-    # 调用同目录下的lsbin.sh脚本实现显示回收站中的文件列表，可以被其他脚本调用
-    $(dirname $0)/lsbin.sh
-}
+# 参数检查
+if [ $# -eq 0 ]; then
+    echo "错误: 请指定要恢复的文件编号"
+    echo "用法: $(basename $0) <编号>"
+    exit 1
+fi
 
+# 获取目标行
 tline=$(awk "NR==$1" $subindex)
 
 if [ -z "$tline" ]; then
-    echo record not found
-    exit
-else
-    realpath=$(echo $tline | awk '{print $5}')
-    stamp=$(echo $tline | awk '{print $1}')
-    read -p "recover $realpath? (y/n[n])" choice
-    if [ "$choice" != "y" ]; then
-        echo canceled
-        exit
-    fi
+    echo "错误: 未找到编号为 $1 的记录"
+    exit 1
 fi
 
-binpath=$recyclebin"/."$stamp"/*/*"
+# 解析文件信息
+realpath=$(echo $tline | awk '{print $5}')
+stamp=$(echo $tline | awk '{print $1}')
+binpath=$recyclebin"/."$stamp
 
-if [ -d $realpath ]; then
-    if [ "ls -A $realpath" != "" ]; then
-        read -p "$realpath is not empty, keep both/skip? (y/n[n])" choice
-        if [ "$choice" == "y" ]; then
-            mv -i $binpath $realpath"_"$stamp
-            echo recover $realpath"_"$stamp
+# 检查源文件是否存在
+if [ ! -e "$binpath" ]; then
+    echo "错误: 回收站中的文件不存在"
+    sed -i '' "/$stamp/d" $subindex
+    exit 1
+fi
+
+# 确认恢复
+read -p "是否恢复文件 '$realpath'? (y/n) " choice
+if [ "$choice" != "y" ]; then
+    echo "已取消恢复操作"
+    exit 0
+fi
+
+# 创建目标目录（如果不存在）
+target_dir=$(dirname "$realpath")
+if [ ! -d "$target_dir" ]; then
+    mkdir -p "$target_dir"
+fi
+
+# 处理文件恢复
+if [ -e "$realpath" ]; then
+    if [ -d "$realpath" ]; then
+        if [ "$(ls -A "$realpath" 2>/dev/null)" ]; then
+            read -p "'$realpath' 目录不为空，是否保留两者？(y/n) " choice
+            if [ "$choice" = "y" ]; then
+                mv "$binpath"/* "$realpath"_"$stamp"
+                echo "已恢复到: $realpath"_"$stamp"
+            else
+                echo "已跳过恢复"
+                exit 0
+            fi
         else
-            echo skipped
-            exit
+            mv "$binpath"/* "$realpath"
+            echo "已恢复到: $realpath"
         fi
     else
-        mv $binpath $realpath
-        echo recover $realpath
-    fi
-elif [ -f $realpath ]; then
-    read -p "$realpath exits, replace/keep both/skip? (r/k/s[s])" choice
-    if [ "$choice" == "r" ]; then
-        mv $binpath $realpath
-    elif [ "$choice" == "k" ]; then
-        mv -i $binpath $realpath"_"$stamp
-        echo recover $realpath"_"$stamp
-    else
-        echo skipped
-        exit
+        read -p "'$realpath' 已存在，选择操作 [替换(r)/保留两者(k)/跳过(s)]? " choice
+        case "$choice" in
+            r)
+                mv "$binpath"/* "$realpath"
+                echo "已替换: $realpath"
+                ;;
+            k)
+                mv "$binpath"/* "$realpath"_"$stamp"
+                echo "已恢复到: $realpath"_"$stamp"
+                ;;
+            *)
+                echo "已跳过恢复"
+                exit 0
+                ;;
+        esac
     fi
 else
-    mv $binpath $realpath
-    echo recover $realpath
+    mv "$binpath"/* "$realpath"
+    echo "已恢复到: $realpath"
 fi
 
-DIRECTORY=$(dirname $binpath)
-if [ "$(ls -A $DIRECTORY)" = "" ]; then
-    rm -rf $recyclebin"/."$stamp
+# 清理回收站
+if [ -d "$binpath" ] && [ ! "$(ls -A "$binpath")" ]; then
+    rm -rf "$binpath"
     sed -i '' "/$stamp/d" $subindex
-    lsbin
 fi
+
+# 显示更新后的列表
+$(dirname $0)/list.sh
