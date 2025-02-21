@@ -1,8 +1,10 @@
 #!/bin/bash
-#用于删除文件到回收站，支持删除文件和目录，后边可以传入多个参数如：remove a b c（目录），删除目录前需要确认交互。
 
 recyclebin="${HOME}/.recyclebin"
 subindex="$recyclebin""/."'subindex'
+
+# 生成批次时间戳
+batch_timestamp=$(gdate '+%s%N')
 
 # 初始化回收站
 if [ ! -d "$recyclebin" ]; then
@@ -79,6 +81,9 @@ function rmv() {
     echo "$cur_timestamp $currentTime $(du -sh "$realpath")" >> "$subindex"
     if mv "$realpath" "$binpath"; then
         echo "已移动到回收站: $realpath"
+        # 记录操作历史
+        echo "remove|$cur_timestamp|$realpath|$batch_timestamp" >> "$recyclebin/.history"
+        return 0
     else
         echo "错误: 移动失败: $realpath"
         return 1
