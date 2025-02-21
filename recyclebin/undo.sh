@@ -48,7 +48,8 @@ while IFS='|' read -r op_type timestamp filepath batch_time; do
             sorted_index=$(cat "$subindex" | sort -k2,2 -r)
             index=$(echo "$sorted_index" | awk -v ts="$timestamp" '$1 == ts {print NR; exit}')
             if [ ! -z "$index" ]; then
-                yes "y" | $(dirname $0)/recover.sh "$index"
+                # 重定向标准输出到 /dev/null，只保留错误输出
+                yes "y" | $(dirname $0)/recover.sh "$index" > /dev/null
             fi
         else
             echo "错误: 文件已不在回收站中: $filepath"
