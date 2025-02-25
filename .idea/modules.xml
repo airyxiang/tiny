@@ -2,7 +2,7 @@
 <project version="4">
   <component name="ProjectModuleManager">
     <modules>
-      <module fileurl="file://$PROJECT_DIR$/.idea/clipboard.iml" filepath="$PROJECT_DIR$/.idea/clipboard.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/command.iml" filepath="$PROJECT_DIR$/.idea/command.iml" />
     </modules>
   </component>
 </project>

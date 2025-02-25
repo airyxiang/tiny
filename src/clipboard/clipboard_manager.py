@@ -6,6 +6,7 @@ from PyQt6.QtCore import QBuffer, QByteArray, QObject, pyqtSignal
 import sqlite3
 import json
 
+
 class ClipboardItem:
     def __init__(self, content, content_type, tags=None, pinned=False):
         self.id = None
@@ -24,6 +25,7 @@ class ClipboardItem:
             'tags': self.tags,
             'pinned': self.pinned
         }
+
 
 class ClipboardManager(QObject):
     content_changed = pyqtSignal(ClipboardItem)
@@ -58,13 +60,13 @@ class ClipboardManager(QObject):
     def add_item(self, item):
         # 检查重复
         for existing in self.items:
-            if (existing.content == item.content and 
-                existing.content_type == item.content_type):
+            if (existing.content == item.content and
+                    existing.content_type == item.content_type):
                 return
 
         item.id = int(time.time() * 1000)
         self.items.insert(0, item)
-        
+
         # 保持最大数量限制
         while len(self.items) > self.max_items:
             last_item = self.items.pop()
