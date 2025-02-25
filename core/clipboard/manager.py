@@ -1,10 +1,8 @@
 import time
 from datetime import datetime
+
+from PyQt6.QtCore import QBuffer, QObject, pyqtSignal
 from PyQt6.QtWidgets import QApplication
-from PyQt6.QtGui import QImage
-from PyQt6.QtCore import QBuffer, QByteArray, QObject, pyqtSignal
-import sqlite3
-import json
 
 
 class ClipboardItem:

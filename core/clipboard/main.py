@@ -1,6 +1,8 @@
 import sys
-from PyQt6.QtWidgets import QApplication, QSystemTrayIcon, QMenu
+
 from PyQt6.QtGui import QIcon
+from PyQt6.QtWidgets import QApplication, QSystemTrayIcon, QMenu
+
 from core.clipboard.manager import ClipboardManager
 from ui.main import ClipboardGUI
 

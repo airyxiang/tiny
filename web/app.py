@@ -1,5 +1,6 @@
 import pyotp
 from flask import Flask, jsonify, request
+
 from core.mfa.models import db, TwoFactorSecret
 from core.mfa.service import MFAService
 

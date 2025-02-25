@@ -1,4 +1,5 @@
 import pyotp
+
 from .models import db, TwoFactorSecret
 
 

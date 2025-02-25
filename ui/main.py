@@ -1,9 +1,10 @@
+import base64
+
+from PyQt6.QtCore import Qt, QSize
+from PyQt6.QtGui import QAction, QPixmap
 from PyQt6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
                              QLineEdit, QListWidget, QPushButton, QLabel,
                              QListWidgetItem, QMenu, QFrame, QInputDialog, QApplication)
-from PyQt6.QtCore import Qt, QSize, QPoint
-from PyQt6.QtGui import QAction, QPixmap, QImage, QPainter, QPalette, QColor
-import base64
 
 
 class CustomTitleBar(QWidget):
