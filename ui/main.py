@@ -49,6 +49,14 @@ class ClipboardGUI(QMainWindow):
         # 设置窗口属性，允许在失去焦点时继续运行
         self.setAttribute(Qt.WidgetAttribute.WA_QuitOnClose, False)
         self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True)
+        
+        # 添加以下窗口标志
+        self.setWindowFlags(
+            Qt.WindowType.Window |
+            Qt.WindowType.WindowStaysOnTopHint |
+            Qt.WindowType.FramelessWindowHint |
+            Qt.WindowType.Tool
+        )
 
         # 确保剪贴板监听器始终运行
         QApplication.instance().clipboard().dataChanged.connect(
@@ -144,6 +152,8 @@ class ClipboardGUI(QMainWindow):
                 color: white;
             }
         """)
+        self.list_widget.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.list_widget.customContextMenuRequested.connect(self.show_context_menu)
         content_layout.addWidget(self.list_widget)
 
         bg_layout.addWidget(content)
@@ -201,7 +211,6 @@ class ClipboardGUI(QMainWindow):
         y = (screen.height() - self.height()) // 2
         self.move(x, y)  # 移动窗口到屏幕中心
 
-        self.list_widget = QListWidget()
         self.list_widget.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.list_widget.customContextMenuRequested.connect(self.show_context_menu)
 
@@ -281,13 +290,6 @@ class ClipboardGUI(QMainWindow):
             menu.addAction(add_tag_action)
 
             menu.exec(self.list_widget.mapToGlobal(position))
-
-    def toggle_window_top(self):
-        if self.title_bar.pin_button.isChecked():
-            self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowStaysOnTopHint)
-        else:
-            self.setWindowFlags(self.windowFlags() & ~Qt.WindowType.WindowStaysOnTopHint)
-        self.show()
 
     def copy_item(self, item_id):
         for item in self.clipboard_manager.items:
