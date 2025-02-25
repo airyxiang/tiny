@@ -2,9 +2,10 @@ import base64
 
 from PyQt6.QtCore import Qt, QSize
 from PyQt6.QtGui import QAction, QPixmap
-from PyQt6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
-                             QLineEdit, QListWidget, QPushButton, QLabel,
-                             QListWidgetItem, QMenu, QFrame, QInputDialog, QApplication)
+from PyQt6.QtWidgets import (
+    QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLineEdit, QListWidget, QPushButton, QLabel, QListWidgetItem, QMenu,
+    QFrame, QInputDialog, QApplication
+)
 
 
 class CustomTitleBar(QWidget):
@@ -15,7 +16,7 @@ class CustomTitleBar(QWidget):
         layout.setContentsMargins(10, 0, 10, 0)
 
         # 标题
-        self.title = QLabel("剪贴板管理器")
+        self.title = QLabel("Pannel")
         self.title.setStyleSheet("color: white;")
 
         # 控制按钮
