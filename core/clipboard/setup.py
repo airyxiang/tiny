@@ -9,7 +9,7 @@ setup(
     ],
     entry_points={
         'console_scripts': [
-            'clipboard-manager=src.main:main',
+            'clipboard-manager=core.main:main',
         ],
     },
 )
