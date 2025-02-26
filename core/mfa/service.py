@@ -1,20 +1,15 @@
-import pyotp
+from core.database.db import DB
+from core.database.models import TwoFactorSecret
 
-from .models import db, TwoFactorSecret
+db = DB()
 
 
 class MFAService:
+
     @staticmethod
     def get_all_codes():
-        secrets = TwoFactorSecret.query.all()
-        codes = []
-        for secret in secrets:
-            totp = pyotp.TOTP(secret.secret)
-            codes.append({
-                **secret.to_dict(),
-                'code': totp.now()
-            })
-        return codes
+        secrets = db.load_codes()
+        return secrets
 
     @staticmethod
     def add_secret(name, secret, issuer=None):
@@ -23,12 +18,12 @@ class MFAService:
             secret=secret,
             issuer=issuer
         )
-        db.session.add(secret)
-        db.session.commit()
+        db.save_code(secret)
         return secret
 
     @staticmethod
-    def delete_secret(secret_id):
-        secret = TwoFactorSecret.query.get_or_404(secret_id)
-        db.session.delete(secret)
-        db.session.commit()
+    def delete_secret(code_id):
+        secret = db.load_codes(code_id)
+        if secret is None:
+            return
+        db.remove_code(code_id)

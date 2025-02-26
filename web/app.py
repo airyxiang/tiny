@@ -1,18 +1,21 @@
 import pyotp
 from flask import Flask, jsonify, request
 
-from core.mfa.models import db, TwoFactorSecret
 from core.mfa.service import MFAService
 
 app = Flask(__name__)
-app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///2fa.db'
-app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-db.init_app(app)
+
+
+# app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///2fa.db'
+# app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+
+
+# db.init_app(app)
 
 
 @app.route('/api/mfa/codes', methods=['GET'])
 def get_codes():
-    secrets = TwoFactorSecret.query.all()
+    secrets = MFAService.get_all_codes()
     codes = []
     for secret in secrets:
         totp = pyotp.TOTP(secret.secret)
@@ -41,6 +44,4 @@ def delete_secret(secret_id):
 
 
 if __name__ == '__main__':
-    with app.app_context():
-        db.create_all()
     app.run(debug=True)

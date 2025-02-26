@@ -26,9 +26,24 @@ class CustomTitleBar(QWidget):
         self.min_button = QPushButton("－")
         self.close_button = QPushButton("×")
 
+        # 在 CustomTitleBar 类的 __init__ 方法中，在控制按钮之前添加：
+        # 添加二次认证码显示区域
+        self.mfa_label = QLabel("")
+        self.mfa_label.setStyleSheet("""
+            QLabel {
+                color: #00ff00;
+                background: rgba(0, 0, 0, 100);
+                border-radius: 5px;
+                padding: 2px 8px;
+                font-family: monospace;
+                font-size: 14px;
+            }
+        """)
+
         layout.addWidget(self.title)
         layout.addStretch()
-        layout.addWidget(self.pin_button)  # 添加到布局
+        layout.addWidget(self.mfa_label)
+        layout.addWidget(self.pin_button)
         layout.addWidget(self.min_button)
         layout.addWidget(self.close_button)
 
@@ -49,7 +64,7 @@ class ClipboardGUI(QMainWindow):
         # 设置窗口属性，允许在失去焦点时继续运行
         self.setAttribute(Qt.WidgetAttribute.WA_QuitOnClose, False)
         self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True)
-        
+
         # 添加以下窗口标志
         self.setWindowFlags(
             Qt.WindowType.Window |
