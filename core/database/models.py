@@ -14,6 +14,24 @@ class ClipboardItem:
     tags: List[str]
     pinned: bool
 
+    def __init__(self, content, content_type, tags=None, pinned=False):
+        self.id = None
+        self.content = content
+        self.content_type = content_type  # text/image
+        self.timestamp = datetime.now()
+        self.tags = tags or []
+        self.pinned = pinned
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'content': self.content,
+            'content_type': self.content_type,
+            'timestamp': self.timestamp.isoformat(),
+            'tags': self.tags,
+            'pinned': self.pinned
+        }
+
 
 @dataclass
 class TwoFactorSecret:

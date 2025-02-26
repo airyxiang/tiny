@@ -5,14 +5,19 @@ from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication, QSystemTrayIcon, QMenu
 
 from core.clipboard.manager import ClipboardManager
-from core.mfa.service import MFAService
-from ui.main import ClipboardGUI
+from core.mfa import MFAService
+from ui.windows import ClipboardGUI
 
 
 def update_mfa_codes(window):
-    window.title_bar.mfa_label.setText(" ".join(
-        f"{item.name}: {item.code}" for item in
-        MFAService.get_all_codes()) if MFAService.get_all_codes() else "".strip())
+    codes = MFAService.get_all_codes()
+    window.mfa_list.clear()
+    for code in codes:
+        window.mfa_list.addItem(f"{code.name}: {code.code}")
+
+    # window.title_bar.mfa_label.setText(" ".join(
+    #     f"{item.name}: {item.code}" for item in
+    #     MFAService.get_all_codes()) if MFAService.get_all_codes() else "".strip())
 
 
 def main():

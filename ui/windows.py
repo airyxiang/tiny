@@ -3,53 +3,11 @@ import base64
 from PyQt6.QtCore import Qt, QSize
 from PyQt6.QtGui import QAction, QPixmap
 from PyQt6.QtWidgets import (
-    QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLineEdit, QListWidget, QPushButton, QLabel, QListWidgetItem, QMenu,
-    QFrame, QInputDialog, QApplication
+    QMainWindow, QWidget, QVBoxLayout, QListWidget, QListWidgetItem, QMenu,
+    QInputDialog, QApplication, QHBoxLayout, QFrame, QLineEdit
 )
 
-
-class CustomTitleBar(QWidget):
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setFixedHeight(30)
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(10, 0, 10, 0)
-
-        # 标题
-        self.title = QLabel("Pannel")
-        self.title.setStyleSheet("color: white;")
-
-        # 控制按钮
-        self.pin_button = QPushButton("📌")
-        self.pin_button.setCheckable(True)
-        self.pin_button.setObjectName("pinButton")  # 添加对象名
-        self.min_button = QPushButton("－")
-        self.close_button = QPushButton("×")
-
-        # 在 CustomTitleBar 类的 __init__ 方法中，在控制按钮之前添加：
-        # 添加二次认证码显示区域
-        self.mfa_label = QLabel("")
-        self.mfa_label.setStyleSheet("""
-            QLabel {
-                color: #00ff00;
-                background: rgba(0, 0, 0, 100);
-                border-radius: 5px;
-                padding: 2px 8px;
-                font-family: monospace;
-                font-size: 14px;
-            }
-        """)
-
-        layout.addWidget(self.title)
-        layout.addStretch()
-        layout.addWidget(self.mfa_label)
-        layout.addWidget(self.pin_button)
-        layout.addWidget(self.min_button)
-        layout.addWidget(self.close_button)
-
-        self.min_button.clicked.connect(self.parent().showMinimized)
-        self.close_button.clicked.connect(self.parent().close)
-        self.pin_button.clicked.connect(self.parent().toggle_window_top)  # 连接置顶功能
+from ui.title_bar import CustomTitleBar
 
 
 class ClipboardGUI(QMainWindow):
@@ -74,9 +32,7 @@ class ClipboardGUI(QMainWindow):
         )
 
         # 确保剪贴板监听器始终运行
-        QApplication.instance().clipboard().dataChanged.connect(
-            self.clipboard_manager._on_clipboard_change
-        )
+        QApplication.instance().clipboard().dataChanged.connect(self.clipboard_manager._on_clipboard_change)
 
     def toggle_window_top(self):
         self.is_top = self.title_bar.pin_button.isChecked()
@@ -86,7 +42,7 @@ class ClipboardGUI(QMainWindow):
                 QPushButton {
                     background: rgba(255, 255, 255, 30);
                     color: red;
-                    border: none;
+                    border: 10px;
                     width: 20px;
                     height: 20px;
                 }
@@ -100,7 +56,7 @@ class ClipboardGUI(QMainWindow):
                 QPushButton {
                     background: transparent;
                     color: white;
-                    border: none;
+                    border: 10px;
                     width: 20px;
                     height: 20px;
                 }
@@ -126,15 +82,15 @@ class ClipboardGUI(QMainWindow):
         background.setObjectName("background")
         bg_layout = QVBoxLayout(background)
 
-        # 添加自定义标题栏
+        # # 添加自定义标题栏
         self.title_bar = CustomTitleBar(self)
         bg_layout.addWidget(self.title_bar)
 
-        # 内容区域
+        # # 内容区域
         content = QWidget()
-        content_layout = QVBoxLayout(content)
+        # content_layout = QVBoxLayout(content)
 
-        # 搜索框样式
+        # # 搜索框样式
         self.search_input = QLineEdit()
         self.search_input.setPlaceholderText('搜索内容或标签...')
         self.search_input.textChanged.connect(self.search_items)
@@ -147,9 +103,9 @@ class ClipboardGUI(QMainWindow):
                 color: #333;
             }
         """)
-        content_layout.addWidget(self.search_input)
+        # content_layout.addWidget(self.search_input)
 
-        # 列表样式
+        # # 列表样式
         self.list_widget = QListWidget()
         self.list_widget.setStyleSheet("""
             QListWidget {
@@ -169,10 +125,50 @@ class ClipboardGUI(QMainWindow):
         """)
         self.list_widget.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.list_widget.customContextMenuRequested.connect(self.show_context_menu)
-        content_layout.addWidget(self.list_widget)
+        # content_layout.addWidget(self.list_widget)
 
         bg_layout.addWidget(content)
         main_layout.addWidget(background)
+
+        split_layout = QHBoxLayout()
+        bg_layout.addLayout(split_layout)
+
+        # 左侧剪贴板区域
+        clipboard_widget = QWidget()
+        clipboard_layout = QVBoxLayout(clipboard_widget)
+        clipboard_layout.setContentsMargins(5, 5, 5, 5)
+
+        # 搜索框和列表移动到左侧
+        clipboard_layout.addWidget(self.search_input)
+        clipboard_layout.addWidget(self.list_widget)
+
+        # 右侧 MFA 区域
+        mfa_widget = QWidget()
+        mfa_layout = QVBoxLayout(mfa_widget)
+        mfa_layout.setContentsMargins(5, 5, 5, 5)
+
+        # MFA 标签
+        self.mfa_list = QListWidget()
+        self.mfa_list.setStyleSheet("""
+            QListWidget {
+                background: transparent;
+                border: none;
+                color: #00ff00;
+                font-family: monospace;
+                font-size: 14px;
+            }
+            QListWidget::item {
+                background: rgba(0, 0, 0, 100);
+                border-radius: 5px;
+                margin: 2px 5px;
+                padding: 5px;
+            }
+        """)
+        mfa_layout.addWidget(self.mfa_list)
+
+        # 设置分割比例（3:1）
+        split_layout.addWidget(clipboard_widget, 75)
+        split_layout.addWidget(mfa_widget, 25)
 
         # 设置整体样式
         self.setStyleSheet("""

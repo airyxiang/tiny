@@ -1,28 +1,30 @@
 import time
-from datetime import datetime
 
 from PyQt6.QtCore import QBuffer, QObject, pyqtSignal
 from PyQt6.QtWidgets import QApplication
 
+from core.database import ClipboardItem
 
-class ClipboardItem:
-    def __init__(self, content, content_type, tags=None, pinned=False):
-        self.id = None
-        self.content = content
-        self.content_type = content_type  # text/image
-        self.timestamp = datetime.now()
-        self.tags = tags or []
-        self.pinned = pinned
 
-    def to_dict(self):
-        return {
-            'id': self.id,
-            'content': self.content,
-            'content_type': self.content_type,
-            'timestamp': self.timestamp.isoformat(),
-            'tags': self.tags,
-            'pinned': self.pinned
-        }
+#
+# class ClipboardItem:
+#     def __init__(self, content, content_type, tags=None, pinned=False):
+#         self.id = None
+#         self.content = content
+#         self.content_type = content_type  # text/image
+#         self.timestamp = datetime.now()
+#         self.tags = tags or []
+#         self.pinned = pinned
+#
+#     def to_dict(self):
+#         return {
+#             'id': self.id,
+#             'content': self.content,
+#             'content_type': self.content_type,
+#             'timestamp': self.timestamp.isoformat(),
+#             'tags': self.tags,
+#             'pinned': self.pinned
+#         }
 
 
 class ClipboardManager(QObject):
