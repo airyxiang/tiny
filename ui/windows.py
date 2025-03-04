@@ -43,7 +43,7 @@ class CalculatorWidget(QWidget):
         conversion_layout = QGridLayout(conversion_container)
         conversion_layout.setSpacing(10)
         
-        bases = ['Binary', 'Octal', 'Decimal', 'Hex']
+        bases = ['Binary', 'Octal', 'Decimal', 'Hex', 'Bytes', 'Evm', 'Tron']
         self.base_displays = {}
         for i, base in enumerate(bases):
             label = QLabel(base)
