@@ -1,6 +1,6 @@
 import sys
 
-from PyQt6.QtCore import QTimer
+from PyQt6.QtCore import QTimer, Qt
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication, QSystemTrayIcon, QMenu, QGridLayout, QLabel, QLineEdit, QWidget
 
@@ -54,6 +54,12 @@ def main():
     clipboard_manager = ClipboardManager()
     window = ClipboardGUI(clipboard_manager)
     window.setOpacity(1)
+
+    # clipboard_manager._on_clipboard_change()
+
+    # 确保即使窗口隐藏也能继续监听剪贴板
+    window.setAttribute(Qt.WidgetAttribute.WA_QuitOnClose, False)
+    window.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True)
 
     timer = QTimer()
     timer.timeout.connect(lambda: update_mfa_codes(window))

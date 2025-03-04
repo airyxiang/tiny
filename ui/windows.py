@@ -43,11 +43,11 @@ class CalculatorWidget(QWidget):
         conversion_layout = QGridLayout(conversion_container)
         conversion_layout.setSpacing(10)
         
-        bases = ['二进制', '八进制', '十进制', '十六进制']
+        bases = ['Binary', 'Octal', 'Decimal', 'Hex']
         self.base_displays = {}
         for i, base in enumerate(bases):
             label = QLabel(base)
-            label.setStyleSheet("color: white;")
+            label.setStyleSheet("color: white;qproperty-alignment: AlignCenter;")
             value_display = QLineEdit()
             value_display.setReadOnly(True)
             value_display.setStyleSheet("""
@@ -89,7 +89,7 @@ class CalculatorWidget(QWidget):
         # 时间戳显示
         timestamp_container = QWidget()
         timestamp_layout = QVBoxLayout(timestamp_container)
-        timestamp_label = QLabel("时间戳")
+        timestamp_label = QLabel("Timestamp")
         timestamp_label.setStyleSheet("color: white;")
         self.timestamp_display = QLineEdit()
         self.timestamp_display.setReadOnly(True)
@@ -100,7 +100,7 @@ class CalculatorWidget(QWidget):
         # UTC时间显示
         utc_container = QWidget()
         utc_layout = QVBoxLayout(utc_container)
-        utc_label = QLabel("UTC时间")
+        utc_label = QLabel("UTC Time")
         utc_label.setStyleSheet("color: white;")
         self.utc_display = QLineEdit()
         self.utc_display.setReadOnly(True)
@@ -323,7 +323,7 @@ class ClipboardGUI(QMainWindow):
         right_layout = QVBoxLayout(right_container)
         
         # MFA 区域
-        mfa_label = QLabel("二次认证码")
+        mfa_label = QLabel("MFA")
         mfa_label.setStyleSheet("color: white;")
         right_layout.addWidget(mfa_label)
         
@@ -359,7 +359,7 @@ class ClipboardGUI(QMainWindow):
         right_layout.addWidget(self.mfa_list)
 
         # 收藏区域
-        favorites_label = QLabel("收藏夹")
+        favorites_label = QLabel("Favorites")
         favorites_label.setStyleSheet("color: white;")
         right_layout.addWidget(favorites_label)
         
@@ -562,3 +562,9 @@ class ClipboardGUI(QMainWindow):
         # 关闭窗口时最小化到系统托盘而不是退出
         event.ignore()
         self.hide()
+
+    def hideEvent(self, event):
+        event.ignore()
+        self.hide()
+        # 确保窗口隐藏时继续监听剪贴板
+        self.clipboard_manager._on_clipboard_change()

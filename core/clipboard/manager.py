@@ -7,15 +7,17 @@ from core.database import ClipboardItem
 
 
 class ClipboardManager(QObject):
-    content_changed = pyqtSignal(ClipboardItem)
+    # 使用 pyqtSignal 替代 aiosignal 的 Signal
+    content_changed = pyqtSignal(object)  # 用 object 类型来传递 ClipboardItem
 
     def __init__(self, max_items=100):
         super().__init__()
         self.max_items = max_items
         self.items = []
+        # 移除重复的 Signal 初始化
         self.clipboard = QApplication.clipboard()
         self.clipboard.dataChanged.connect(self._on_clipboard_change)
-        self._load_from_db()
+        # self._load_from_db()
 
     def _on_clipboard_change(self):
         clipboard = self.clipboard
