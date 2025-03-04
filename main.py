@@ -26,7 +26,7 @@ def main():
 
     clipboard_manager = ClipboardManager()
     window = ClipboardGUI(clipboard_manager)
-    window.setOpacity(0.9)
+    window.setOpacity(1)
 
     timer = QTimer()
     timer.timeout.connect(lambda: update_mfa_codes(window))

@@ -1,14 +1,96 @@
 import base64
 
-from PyQt6.QtCore import Qt, QSize
-from PyQt6.QtGui import QAction, QPixmap
+from PyQt6.QtCore import Qt, QSize, QMimeData
+from PyQt6.QtGui import QAction, QPixmap, QDrag
 from PyQt6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QListWidget, QListWidgetItem, QMenu,
-    QInputDialog, QApplication, QHBoxLayout, QFrame, QLineEdit
+    QInputDialog, QApplication, QHBoxLayout, QFrame, QLineEdit, QPushButton,
+    QLabel, QGridLayout, QComboBox
 )
 
 from ui.title_bar import CustomTitleBar
 
+
+class DraggableListWidget(QListWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setDragEnabled(True)
+        self.setAcceptDrops(True)
+        self.setDragDropMode(QListWidget.DragDropMode.DragDrop)
+
+    def startDrag(self, supportedActions):
+        item = self.currentItem()
+        if item:
+            mimeData = QMimeData()
+            mimeData.setText(item.text())
+            drag = QDrag(self)
+            drag.setMimeData(mimeData)
+            drag.exec(Qt.DropAction.CopyAction)
+
+class CalculatorWidget(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.init_ui()
+
+    def init_ui(self):
+        main_layout = QHBoxLayout()
+        
+        # 左侧进制转换显示区域
+        conversion_container = QWidget()
+        conversion_layout = QGridLayout(conversion_container)
+        conversion_layout.setSpacing(10)
+        
+        bases = ['二进制', '八进制', '十进制', '十六进制']
+        self.base_displays = {}
+        for i, base in enumerate(bases):
+            label = QLabel(base)
+            label.setStyleSheet("color: white;")
+            value_display = QLineEdit()
+            value_display.setReadOnly(True)
+            value_display.setStyleSheet("""
+                background: rgba(0, 0, 0, 100);
+                border: 1px solid #555;
+                border-radius: 5px;
+                padding: 5px;
+                color: #00ff00;
+            """)
+            conversion_layout.addWidget(label, i, 0)
+            conversion_layout.addWidget(value_display, i, 1)
+            self.base_displays[base] = value_display
+        
+        # 右侧计算器区域
+        calc_container = QWidget()
+        calc_layout = QGridLayout(calc_container)
+        calc_layout.setSpacing(5)
+        
+        self.result_display = QLineEdit()
+        self.result_display.setReadOnly(True)
+        calc_layout.addWidget(self.result_display, 0, 0, 1, 4)
+
+        # 添加基本运算按钮
+        buttons = [
+            '7', '8', '9', '/',
+            '4', '5', '6', '*',
+            '1', '2', '3', '-',
+            '0', '.', '=', '+'
+        ]
+        positions = [(i + 1, j) for i in range(4) for j in range(4)]
+        for position, button in zip(positions, buttons):
+            btn = QPushButton(button)
+            calc_layout.addWidget(btn, *position)
+
+        # 添加日期转换
+        self.date_input = QLineEdit()
+        self.date_input.setPlaceholderText('输入日期')
+        calc_layout.addWidget(self.date_input, 5, 0, 1, 4)
+
+        # 设置左右区域的比例（1:1）
+        main_layout.addWidget(conversion_container)
+        main_layout.addWidget(calc_container)
+        main_layout.setStretch(0, 1)  # 左侧占比
+        main_layout.setStretch(1, 1)  # 右侧占比
+
+        self.setLayout(main_layout)
 
 class ClipboardGUI(QMainWindow):
     def __init__(self, clipboard_manager):
@@ -81,16 +163,13 @@ class ClipboardGUI(QMainWindow):
         background = QFrame()
         background.setObjectName("background")
         bg_layout = QVBoxLayout(background)
+        bg_layout.setContentsMargins(10, 10, 10, 10)
 
-        # # 添加自定义标题栏
+        # 添加自定义标题栏
         self.title_bar = CustomTitleBar(self)
         bg_layout.addWidget(self.title_bar)
 
-        # # 内容区域
-        content = QWidget()
-        # content_layout = QVBoxLayout(content)
-
-        # # 搜索框样式
+        # 搜索框
         self.search_input = QLineEdit()
         self.search_input.setPlaceholderText('搜索内容或标签...')
         self.search_input.textChanged.connect(self.search_items)
@@ -101,12 +180,20 @@ class ClipboardGUI(QMainWindow):
                 padding: 5px 15px;
                 background: rgba(255, 255, 255, 200);
                 color: #333;
+                margin: 5px;
             }
         """)
-        # content_layout.addWidget(self.search_input)
+        bg_layout.addWidget(self.search_input)
 
-        # # 列表样式
-        self.list_widget = QListWidget()
+        # 中间区域容器
+        middle_container = QWidget()
+        middle_layout = QHBoxLayout(middle_container)
+
+        # 左侧剪贴板列表
+        clipboard_container = QWidget()
+        clipboard_layout = QHBoxLayout(clipboard_container)
+        
+        self.list_widget = DraggableListWidget()
         self.list_widget.setStyleSheet("""
             QListWidget {
                 background: transparent;
@@ -123,31 +210,45 @@ class ClipboardGUI(QMainWindow):
                 color: white;
             }
         """)
-        self.list_widget.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        self.list_widget.customContextMenuRequested.connect(self.show_context_menu)
-        # content_layout.addWidget(self.list_widget)
-
-        bg_layout.addWidget(content)
-        main_layout.addWidget(background)
-
-        split_layout = QHBoxLayout()
-        bg_layout.addLayout(split_layout)
-
-        # 左侧剪贴板区域
-        clipboard_widget = QWidget()
-        clipboard_layout = QVBoxLayout(clipboard_widget)
-        clipboard_layout.setContentsMargins(5, 5, 5, 5)
-
-        # 搜索框和列表移动到左侧
-        clipboard_layout.addWidget(self.search_input)
+        self.list_widget.itemDoubleClicked.connect(self.copy_item_to_clipboard)
         clipboard_layout.addWidget(self.list_widget)
 
-        # 右侧 MFA 区域
-        mfa_widget = QWidget()
-        mfa_layout = QVBoxLayout(mfa_widget)
-        mfa_layout.setContentsMargins(5, 5, 5, 5)
+        # 右侧按钮栏
+        button_container = QWidget()
+        button_layout = QVBoxLayout(button_container)
+        button_layout.setSpacing(5)
 
-        # MFA 标签
+        self.pin_button = QPushButton('📌')
+        self.star_button = QPushButton('⭐')
+        self.tag_button = QPushButton('🏷️')
+        
+        for btn in [self.pin_button, self.star_button, self.tag_button]:
+            btn.setFixedSize(30, 30)
+            btn.setStyleSheet("""
+                QPushButton {
+                    background: rgba(255, 255, 255, 30);
+                    border-radius: 15px;
+                    color: white;
+                    font-size: 16px;
+                }
+                QPushButton:hover {
+                    background: rgba(255, 255, 255, 60);
+                }
+            """)
+            button_layout.addWidget(btn)
+        
+        button_layout.addStretch()
+        clipboard_layout.addWidget(button_container)
+        
+        # 右侧区域
+        right_container = QWidget()
+        right_layout = QVBoxLayout(right_container)
+        
+        # MFA 区域
+        mfa_label = QLabel("二次认证码")
+        mfa_label.setStyleSheet("color: white;")
+        right_layout.addWidget(mfa_label)
+        
         self.mfa_list = QListWidget()
         self.mfa_list.setStyleSheet("""
             QListWidget {
@@ -158,17 +259,28 @@ class ClipboardGUI(QMainWindow):
                 font-size: 14px;
             }
             QListWidget::item {
-                background: rgba(0, 0, 0, 100);
+                background: transparent;
                 border-radius: 5px;
                 margin: 2px 5px;
                 padding: 5px;
             }
         """)
-        mfa_layout.addWidget(self.mfa_list)
+        right_layout.addWidget(self.mfa_list)
 
-        # 设置分割比例（3:1）
-        split_layout.addWidget(clipboard_widget, 75)
-        split_layout.addWidget(mfa_widget, 25)
+        # 收藏区域
+        favorites_label = QLabel("收藏夹")
+        favorites_label.setStyleSheet("color: white;")
+        right_layout.addWidget(favorites_label)
+        
+        self.favorites_list = QListWidget()
+        self.favorites_list.setStyleSheet(self.mfa_list.styleSheet())
+        right_layout.addWidget(self.favorites_list)
+
+        # 添加到中间布局
+        middle_layout.addWidget(clipboard_container, 7)
+        middle_layout.addWidget(right_container, 3)
+        
+        bg_layout.addWidget(middle_container)
 
         # 设置整体样式
         self.setStyleSheet("""
@@ -182,45 +294,70 @@ class ClipboardGUI(QMainWindow):
                 background: transparent;
                 color: white;
                 border: none;
-                width: 20px;
-                height: 20px;
             }
             QPushButton:hover {
                 background: rgba(255, 255, 255, 30);
             }
-            #pinButton:checked {
-                background: rgba(255, 255, 255, 30);
+            QWidget {
+                background: transparent;
             }
-            #pinButton:checked:hover {
-                background: rgba(255, 255, 255, 50);
+        """)
+        
+        # 设置背景框架的样式
+        background.setStyleSheet("""
+            QFrame#background {
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+                    stop:0 rgba(40, 40, 40, 230),
+                    stop:1 rgba(80, 80, 80, 230));
+                border-radius: 10px;
             }
         """)
 
-        # 获取屏幕尺寸
-        screen = self.screen().geometry()
-        margin = 100  # 设置边距
-        window_width = screen.width() - (margin * 2)
-        window_height = screen.height() - (margin * 2)
+        # 底部计算器区域
+        self.calculator = CalculatorWidget()
+        self.calculator.setStyleSheet("""
+            QWidget {
+                background: rgba(255, 255, 255, 20);
+                border-radius: 10px;
+                color: white;
+            }
+            QPushButton {
+                background: rgba(255, 255, 255, 30);
+                border-radius: 5px;
+                min-height: 30px;
+                font-size: 14px;
+            }
+            QPushButton:hover {
+                background: rgba(255, 255, 255, 50);
+            }
+            QLineEdit {
+                background: rgba(0, 0, 0, 100);
+                border: 1px solid #555;
+                border-radius: 5px;
+                padding: 5px;
+                color: #00ff00;
+            }
+            QComboBox {
+                background: rgba(255, 255, 255, 30);
+                border: 1px solid #555;
+                border-radius: 5px;
+                padding: 5px;
+            }
+        """)
+        bg_layout.addWidget(self.calculator)
 
-        # 设置窗口大小
-        self.setFixedSize(window_width, window_height)
+        main_layout.addWidget(background)
 
-        # 移动窗口到屏幕中心
-        x = margin
-        y = margin
-        self.move(x, y)
-        self.setGeometry(100, 100, 400, 600)
-        self.setMinimumSize(300, 400)
-
-        # 修改窗口大小和最小尺寸
-        self.setFixedSize(1200, 700)  # 设置固定大小
-        self.setMinimumSize(200, 40)  # 更新最小尺寸
-
-        # 计算屏幕中心位置
+        # 设置窗口大小和位置
+        self.setFixedSize(1200, 800)
         screen = self.screen().geometry()
         x = (screen.width() - self.width()) // 2
         y = (screen.height() - self.height()) // 2
-        self.move(x, y)  # 移动窗口到屏幕中心
+        self.move(x, y)
+
+    def copy_item_to_clipboard(self, item):
+        clipboard = QApplication.clipboard()
+        clipboard.setText(item.text())
 
         self.list_widget.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.list_widget.customContextMenuRequested.connect(self.show_context_menu)
