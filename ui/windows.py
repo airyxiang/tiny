@@ -31,6 +31,9 @@ class CalculatorWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.init_ui()
+        # 监听剪贴板
+        self.clipboard = QApplication.clipboard()
+        self.clipboard.dataChanged.connect(self.on_clipboard_change)
 
     def init_ui(self):
         main_layout = QHBoxLayout()
@@ -79,10 +82,36 @@ class CalculatorWidget(QWidget):
             btn = QPushButton(button)
             calc_layout.addWidget(btn, *position)
 
-        # 添加日期转换
-        self.date_input = QLineEdit()
-        self.date_input.setPlaceholderText('输入日期')
-        calc_layout.addWidget(self.date_input, 5, 0, 1, 4)
+        # 修改日期转换区域
+        date_container = QWidget()
+        date_layout = QHBoxLayout(date_container)
+        
+        # 时间戳显示
+        timestamp_container = QWidget()
+        timestamp_layout = QVBoxLayout(timestamp_container)
+        timestamp_label = QLabel("时间戳")
+        timestamp_label.setStyleSheet("color: white;")
+        self.timestamp_display = QLineEdit()
+        self.timestamp_display.setReadOnly(True)
+        self.timestamp_display.setPlaceholderText("Unix timestamp")
+        timestamp_layout.addWidget(timestamp_label)
+        timestamp_layout.addWidget(self.timestamp_display)
+        
+        # UTC时间显示
+        utc_container = QWidget()
+        utc_layout = QVBoxLayout(utc_container)
+        utc_label = QLabel("UTC时间")
+        utc_label.setStyleSheet("color: white;")
+        self.utc_display = QLineEdit()
+        self.utc_display.setReadOnly(True)
+        self.utc_display.setPlaceholderText("YYYY-MM-DD HH:MM:SS")
+        utc_layout.addWidget(utc_label)
+        utc_layout.addWidget(self.utc_display)
+        
+        date_layout.addWidget(timestamp_container)
+        date_layout.addWidget(utc_container)
+        
+        calc_layout.addWidget(date_container, 5, 0, 1, 4)
 
         # 设置左右区域的比例（1:1）
         main_layout.addWidget(conversion_container)
@@ -91,6 +120,54 @@ class CalculatorWidget(QWidget):
         main_layout.setStretch(1, 1)  # 右侧占比
 
         self.setLayout(main_layout)
+
+    def on_clipboard_change(self):
+        text = self.clipboard.text()
+        if not text:
+            return
+            
+        # 尝试解析时间戳
+        try:
+            timestamp = float(text.strip())
+            self.update_time_displays(timestamp)
+            return
+        except ValueError:
+            pass
+            
+        # 尝试解析日期字符串
+        try:
+            from datetime import datetime
+            import time
+            
+            # 尝试多种常见日期格式
+            formats = [
+                "%Y-%m-%d %H:%M:%S",
+                "%Y/%m/%d %H:%M:%S",
+                "%Y-%m-%d",
+                "%Y/%m/%d"
+            ]
+            
+            for fmt in formats:
+                try:
+                    dt = datetime.strptime(text.strip(), fmt)
+                    timestamp = dt.timestamp()
+                    self.update_time_displays(timestamp)
+                    return
+                except ValueError:
+                    continue
+        except Exception:
+            pass
+
+    def update_time_displays(self, timestamp):
+        from datetime import datetime
+        import time
+        
+        # 更新时间戳显示
+        self.timestamp_display.setText(str(int(timestamp)))
+        
+        # 更新UTC时间显示
+        dt = datetime.fromtimestamp(timestamp)
+        self.utc_display.setText(dt.strftime("%Y-%m-%d %H:%M:%S"))
 
 class ClipboardGUI(QMainWindow):
     def __init__(self, clipboard_manager):
