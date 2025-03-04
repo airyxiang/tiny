@@ -273,8 +273,9 @@ class ClipboardGUI(QMainWindow):
         self.list_widget = DraggableListWidget()
         self.list_widget.setStyleSheet("""
             QListWidget {
-                background: transparent;
-                border: none;
+                background: rgba(0, 0, 0, 50);
+                border: 1px solid rgba(255, 255, 255, 50);
+                border-radius: 5px;
             }
             QListWidget::item {
                 background: rgba(255, 255, 255, 180);
@@ -335,18 +336,24 @@ class ClipboardGUI(QMainWindow):
         self.mfa_list = QWidget()  
         # 保持原有的 
         self.mfa_list.setStyleSheet("""
-            QListWidget {
+            QWidget {
+                background: rgba(0, 0, 0, 50);
+                border: 1px solid rgba(255, 255, 255, 50);
+                border-radius: 5px;
+                padding: 5px;
+            }
+            QLabel {
+                color: white;
                 background: transparent;
                 border: none;
+            }
+            QLineEdit {
+                background: rgba(0, 0, 0, 100);
+                border: 1px solid #555;
+                border-radius: 5px;
+                padding: 5px;
                 color: #00ff00;
                 font-family: monospace;
-                font-size: 14px;
-            }
-            QListWidget::item {
-                background: transparent;
-                border-radius: 5px;
-                margin: 2px 5px;
-                padding: 5px;
             }
         """)
         right_layout.addWidget(self.mfa_list)
