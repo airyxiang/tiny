@@ -249,7 +249,14 @@ class ClipboardGUI(QMainWindow):
         mfa_label.setStyleSheet("color: white;")
         right_layout.addWidget(mfa_label)
         
-        self.mfa_list = QListWidget()
+        # 修改 MFA 显示区域
+        mfa_container = QWidget()
+        mfa_layout = QGridLayout(mfa_container)
+        mfa_layout.setSpacing(10)
+        
+        self.mfa_displays = {}
+        self.mfa_list = QWidget()  
+        # 保持原有的 
         self.mfa_list.setStyleSheet("""
             QListWidget {
                 background: transparent;

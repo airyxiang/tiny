@@ -2,7 +2,7 @@ import sys
 
 from PyQt6.QtCore import QTimer
 from PyQt6.QtGui import QIcon
-from PyQt6.QtWidgets import QApplication, QSystemTrayIcon, QMenu
+from PyQt6.QtWidgets import QApplication, QSystemTrayIcon, QMenu, QGridLayout, QLabel, QLineEdit, QWidget
 
 from core.clipboard.manager import ClipboardManager
 from core.mfa import MFAService
@@ -11,13 +11,40 @@ from ui.windows import ClipboardGUI
 
 def update_mfa_codes(window):
     codes = MFAService.get_all_codes()
-    window.mfa_list.clear()
-    for code in codes:
-        window.mfa_list.addItem(f"{code.name}: {code.code}")
-
-    # window.title_bar.mfa_label.setText(" ".join(
-    #     f"{item.name}: {item.code}" for item in
-    #     MFAService.get_all_codes()) if MFAService.get_all_codes() else "".strip())
+    
+    # 清理旧的显示
+    for widget in window.mfa_displays.values():
+        widget.setParent(None)
+    window.mfa_displays.clear()
+    
+    # 创建新的显示
+    mfa_layout = QGridLayout()
+    for i, code in enumerate(codes):
+        name_label = QLabel(code.name)
+        name_label.setStyleSheet("color: white;")
+        
+        code_display = QLineEdit(code.code)
+        code_display.setReadOnly(True)
+        code_display.setStyleSheet("""
+            background: rgba(0, 0, 0, 100);
+            border: 1px solid #555;
+            border-radius: 5px;
+            padding: 5px;
+            color: #00ff00;
+            font-family: monospace;
+        """)
+        code_display.mouseDoubleClickEvent = lambda _, text=code.code: QApplication.clipboard().setText(text)
+        
+        mfa_layout.addWidget(name_label, i, 0)
+        mfa_layout.addWidget(code_display, i, 1)
+        
+        window.mfa_displays[code.name] = code_display
+    
+    # 如果之前的布局存在，先清除
+    if window.mfa_list.layout():
+        QWidget().setLayout(window.mfa_list.layout())
+    
+    window.mfa_list.setLayout(mfa_layout)
 
 
 def main():
