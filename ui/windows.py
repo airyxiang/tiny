@@ -5,7 +5,7 @@ from PyQt6.QtGui import QAction, QPixmap, QDrag
 from PyQt6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QListWidget, QListWidgetItem, QMenu,
     QInputDialog, QApplication, QHBoxLayout, QFrame, QLineEdit, QPushButton,
-    QLabel, QGridLayout, QComboBox
+    QLabel, QGridLayout
 )
 
 from ui.title_bar import CustomTitleBar
@@ -27,6 +27,7 @@ class DraggableListWidget(QListWidget):
             drag.setMimeData(mimeData)
             drag.exec(Qt.DropAction.CopyAction)
 
+
 class CalculatorWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -37,12 +38,12 @@ class CalculatorWidget(QWidget):
 
     def init_ui(self):
         main_layout = QHBoxLayout()
-        
+
         # 左侧进制转换显示区域
         conversion_container = QWidget()
         conversion_layout = QGridLayout(conversion_container)
         conversion_layout.setSpacing(10)
-        
+
         bases = ['Binary', 'Octal', 'Decimal', 'Hex', 'Bytes', 'Evm', 'Tron']
         self.base_displays = {}
         for i, base in enumerate(bases):
@@ -60,12 +61,12 @@ class CalculatorWidget(QWidget):
             conversion_layout.addWidget(label, i, 0)
             conversion_layout.addWidget(value_display, i, 1)
             self.base_displays[base] = value_display
-        
+
         # 右侧计算器区域
         calc_container = QWidget()
         calc_layout = QGridLayout(calc_container)
         calc_layout.setSpacing(5)
-        
+
         self.result_display = QLineEdit()
         self.result_display.setReadOnly(True)
         calc_layout.addWidget(self.result_display, 0, 0, 1, 4)
@@ -85,7 +86,7 @@ class CalculatorWidget(QWidget):
         # 修改日期转换区域
         date_container = QWidget()
         date_layout = QHBoxLayout(date_container)
-        
+
         # 时间戳显示
         timestamp_container = QWidget()
         timestamp_layout = QVBoxLayout(timestamp_container)
@@ -96,7 +97,7 @@ class CalculatorWidget(QWidget):
         self.timestamp_display.setPlaceholderText("Unix timestamp")
         timestamp_layout.addWidget(timestamp_label)
         timestamp_layout.addWidget(self.timestamp_display)
-        
+
         # UTC时间显示
         utc_container = QWidget()
         utc_layout = QVBoxLayout(utc_container)
@@ -107,10 +108,10 @@ class CalculatorWidget(QWidget):
         self.utc_display.setPlaceholderText("YYYY-MM-DD HH:MM:SS")
         utc_layout.addWidget(utc_label)
         utc_layout.addWidget(self.utc_display)
-        
+
         date_layout.addWidget(timestamp_container)
         date_layout.addWidget(utc_container)
-        
+
         calc_layout.addWidget(date_container, 5, 0, 1, 4)
 
         # 设置左右区域的比例（1:1）
@@ -125,7 +126,32 @@ class CalculatorWidget(QWidget):
         text = self.clipboard.text()
         if not text:
             return
-            
+
+        # 清空所有显示区域
+        for display in self.base_displays.values():
+            display.clear()
+        self.timestamp_display.clear()
+        self.utc_display.clear()
+
+        # 尝试进行进制转换
+        try:
+            # 移除所有空白字符和前缀
+            clean_text = text.strip().lower()
+            if clean_text.startswith('0x'):
+                num = int(clean_text, 16)
+            elif clean_text.startswith('0b'):
+                num = int(clean_text, 2)
+            elif clean_text.startswith('0o'):
+                num = int(clean_text, 8)
+            else:
+                num = int(clean_text)
+
+            # 更新所有进制显示
+            self.update_base_displays(num)
+            return
+        except ValueError:
+            pass
+
         # 尝试解析时间戳
         try:
             timestamp = float(text.strip())
@@ -133,12 +159,12 @@ class CalculatorWidget(QWidget):
             return
         except ValueError:
             pass
-            
+
         # 尝试解析日期字符串
         try:
             from datetime import datetime
             import time
-            
+
             # 尝试多种常见日期格式
             formats = [
                 "%Y-%m-%d %H:%M:%S",
@@ -146,7 +172,7 @@ class CalculatorWidget(QWidget):
                 "%Y-%m-%d",
                 "%Y/%m/%d"
             ]
-            
+
             for fmt in formats:
                 try:
                     dt = datetime.strptime(text.strip(), fmt)
@@ -160,14 +186,33 @@ class CalculatorWidget(QWidget):
 
     def update_time_displays(self, timestamp):
         from datetime import datetime
-        import time
-        
+
         # 更新时间戳显示
         self.timestamp_display.setText(str(int(timestamp)))
-        
+
         # 更新UTC时间显示
         dt = datetime.fromtimestamp(timestamp)
         self.utc_display.setText(dt.strftime("%Y-%m-%d %H:%M:%S"))
+
+    def update_base_displays(self, num):
+        """更新所有进制显示"""
+        try:
+            # 二进制显示
+            self.base_displays['Binary'].setText(bin(num)[2:])  # 移除 '0b' 前缀
+
+            # 八进制显示
+            self.base_displays['Octal'].setText(oct(num)[2:])  # 移除 '0o' 前缀
+
+            # 十进制显示
+            self.base_displays['Decimal'].setText(str(num))
+
+            # 十六进制显示
+            self.base_displays['Hex'].setText(hex(num)[2:].upper())  # 移除 '0x' 前缀并转为大写
+        except Exception as e:
+            # 如果转换过程出错，清空所有显示
+            for display in self.base_displays.values():
+                display.clear()
+
 
 class ClipboardGUI(QMainWindow):
     def __init__(self, clipboard_manager):
@@ -269,7 +314,7 @@ class ClipboardGUI(QMainWindow):
         # 左侧剪贴板列表
         clipboard_container = QWidget()
         clipboard_layout = QHBoxLayout(clipboard_container)
-        
+
         self.list_widget = DraggableListWidget()
         self.list_widget.setStyleSheet("""
             QListWidget {
@@ -299,7 +344,7 @@ class ClipboardGUI(QMainWindow):
         self.pin_button = QPushButton('📌')
         self.star_button = QPushButton('⭐')
         self.tag_button = QPushButton('🏷️')
-        
+
         for btn in [self.pin_button, self.star_button, self.tag_button]:
             btn.setFixedSize(30, 30)
             btn.setStyleSheet("""
@@ -314,26 +359,26 @@ class ClipboardGUI(QMainWindow):
                 }
             """)
             button_layout.addWidget(btn)
-        
+
         button_layout.addStretch()
         clipboard_layout.addWidget(button_container)
-        
+
         # 右侧区域
         right_container = QWidget()
         right_layout = QVBoxLayout(right_container)
-        
+
         # MFA 区域
         mfa_label = QLabel("MFA")
         mfa_label.setStyleSheet("color: white;")
         right_layout.addWidget(mfa_label)
-        
+
         # 修改 MFA 显示区域
         mfa_container = QWidget()
         mfa_layout = QGridLayout(mfa_container)
         mfa_layout.setSpacing(10)
-        
+
         self.mfa_displays = {}
-        self.mfa_list = QWidget()  
+        self.mfa_list = QWidget()
         # 保持原有的 
         self.mfa_list.setStyleSheet("""
             QWidget {
@@ -362,7 +407,7 @@ class ClipboardGUI(QMainWindow):
         favorites_label = QLabel("Favorites")
         favorites_label.setStyleSheet("color: white;")
         right_layout.addWidget(favorites_label)
-        
+
         self.favorites_list = QListWidget()
         self.favorites_list.setStyleSheet(self.mfa_list.styleSheet())
         right_layout.addWidget(self.favorites_list)
@@ -370,7 +415,7 @@ class ClipboardGUI(QMainWindow):
         # 添加到中间布局
         middle_layout.addWidget(clipboard_container, 7)
         middle_layout.addWidget(right_container, 3)
-        
+
         bg_layout.addWidget(middle_container)
 
         # 设置整体样式
@@ -393,7 +438,7 @@ class ClipboardGUI(QMainWindow):
                 background: transparent;
             }
         """)
-        
+
         # 设置背景框架的样式
         background.setStyleSheet("""
             QFrame#background {
