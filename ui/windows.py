@@ -221,16 +221,15 @@ class ClipboardGUI(QMainWindow):
         self.clipboard_manager.content_changed.connect(self.update_list)
         self.init_ui()
         self.old_pos = None
-        self.is_top = False
+        self.is_top = False  # 初始化为非置顶状态
 
         # 设置窗口属性，允许在失去焦点时继续运行
         self.setAttribute(Qt.WidgetAttribute.WA_QuitOnClose, False)
         self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True)
 
-        # 添加以下窗口标志
+        # 修改窗口标志，移除默认的置顶标志
         self.setWindowFlags(
             Qt.WindowType.Window |
-            Qt.WindowType.WindowStaysOnTopHint |
             Qt.WindowType.FramelessWindowHint |
             Qt.WindowType.Tool
         )
@@ -239,7 +238,7 @@ class ClipboardGUI(QMainWindow):
         QApplication.instance().clipboard().dataChanged.connect(self.clipboard_manager._on_clipboard_change)
 
     def toggle_window_top(self):
-        self.is_top = self.title_bar.pin_button.isChecked()
+        self.is_top = not self.is_top  # 切换状态
         if self.is_top:
             self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowStaysOnTopHint)
             self.title_bar.pin_button.setStyleSheet("""
@@ -268,7 +267,7 @@ class ClipboardGUI(QMainWindow):
                     background: rgba(255, 255, 255, 30);
                 }
             """)
-        self.show()
+        self.show()  # 重新显示窗口
 
     def init_ui(self):
         # 设置窗口属性
