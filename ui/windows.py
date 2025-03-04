@@ -5,7 +5,7 @@ from PyQt6.QtGui import QAction, QPixmap, QDrag
 from PyQt6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QListWidget, QListWidgetItem, QMenu,
     QInputDialog, QApplication, QHBoxLayout, QFrame, QLineEdit, QPushButton,
-    QLabel, QGridLayout
+    QLabel, QGridLayout, QScrollArea
 )
 
 from ui.title_bar import CustomTitleBar
@@ -145,10 +145,8 @@ class CalculatorWidget(QWidget):
                 num = int(clean_text, 8)
             else:
                 num = int(clean_text)
-
             # 更新所有进制显示
             self.update_base_displays(num)
-            return
         except ValueError:
             pass
 
@@ -156,7 +154,6 @@ class CalculatorWidget(QWidget):
         try:
             timestamp = float(text.strip())
             self.update_time_displays(timestamp)
-            return
         except ValueError:
             pass
 
@@ -371,6 +368,29 @@ class ClipboardGUI(QMainWindow):
         mfa_label.setStyleSheet("color: white;")
         right_layout.addWidget(mfa_label)
 
+        # 创建滚动区域
+        scroll_area = QScrollArea()
+        scroll_area.setWidgetResizable(True)
+        scroll_area.setStyleSheet("""
+            QScrollArea {
+                background: transparent;
+                border: none;
+            }
+            QScrollBar:vertical {
+                background: rgba(255, 255, 255, 30);
+                width: 10px;
+                border-radius: 5px;
+            }
+            QScrollBar::handle:vertical {
+                background: rgba(255, 255, 255, 60);
+                border-radius: 5px;
+                min-height: 20px;
+            }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+                height: 0px;
+            }
+        """)
+
         # 修改 MFA 显示区域
         mfa_container = QWidget()
         mfa_layout = QGridLayout(mfa_container)
@@ -378,7 +398,6 @@ class ClipboardGUI(QMainWindow):
 
         self.mfa_displays = {}
         self.mfa_list = QWidget()
-        # 保持原有的 
         self.mfa_list.setStyleSheet("""
             QWidget {
                 background: rgba(0, 0, 0, 50);
@@ -400,7 +419,9 @@ class ClipboardGUI(QMainWindow):
                 font-family: monospace;
             }
         """)
-        right_layout.addWidget(self.mfa_list)
+
+        scroll_area.setWidget(self.mfa_list)
+        right_layout.addWidget(scroll_area)
 
         # 收藏区域
         favorites_label = QLabel("Favorites")
