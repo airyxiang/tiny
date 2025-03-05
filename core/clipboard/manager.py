@@ -4,6 +4,7 @@ from PyQt6.QtCore import QBuffer, QObject, pyqtSignal
 from PyQt6.QtWidgets import QApplication
 
 from core.database import ClipboardItem
+from core.database import DB
 
 
 class ClipboardManager(QObject):
@@ -14,10 +15,26 @@ class ClipboardManager(QObject):
         super().__init__()
         self.max_items = max_items
         self.items = []
-        # 移除重复的 Signal 初始化
+        self.db = DB()  # 初始化数据库连接
         self.clipboard = QApplication.clipboard()
         self.clipboard.dataChanged.connect(self._on_clipboard_change)
-        # self._load_from_db()
+        self._load_from_db()  # 启动时加载数据库内容
+
+    def _load_from_db(self):
+        """从数据库加载所有剪贴板内容"""
+        self.items = self.db.load_items()
+
+    def _save_to_db(self, item):
+        """保存新的剪贴板内容到数据库"""
+        self.db.save_item(item)
+
+    def _update_in_db(self, item):
+        """更新数据库中的剪贴板内容"""
+        self.db.update_item(item)
+
+    def _remove_from_db(self, item_id):
+        """从数据库中删除剪贴板内容"""
+        self.db.remove_item(item_id)
 
     def _on_clipboard_change(self):
         clipboard = self.clipboard
@@ -29,10 +46,10 @@ class ClipboardManager(QObject):
             buffer.open(QBuffer.OpenModeFlag.WriteOnly)
             image.save(buffer, "PNG")
             content = buffer.data().toBase64().data().decode()
-            item = ClipboardItem(content, "image")
+            item = ClipboardItem(content=content, content_type="image")
         elif mime_data.hasText():
             content = mime_data.text()
-            item = ClipboardItem(content, "text")
+            item = ClipboardItem(content=content, content_type="text")
         else:
             return
 
@@ -82,19 +99,3 @@ class ClipboardManager(QObject):
                 item.tags.append(tag)
                 self._update_in_db(item)
                 break
-
-    def _load_from_db(self):
-        # 从数据库加载内容的实现
-        pass
-
-    def _save_to_db(self, item):
-        # 保存到数据库的实现
-        pass
-
-    def _update_in_db(self, item):
-        # 更新数据库中的项目
-        pass
-
-    def _remove_from_db(self, item_id):
-        # 从数据库中删除项目
-        pass

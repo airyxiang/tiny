@@ -14,11 +14,11 @@ class ClipboardItem:
     tags: List[str]
     pinned: bool
 
-    def __init__(self, content, content_type, tags=None, pinned=False):
-        self.id = None
+    def __init__(self, id=None, content=None, content_type=None, timestamp=None, tags=None, pinned=False):
+        self.id = id
         self.content = content
         self.content_type = content_type  # text/image
-        self.timestamp = datetime.now()
+        self.timestamp = timestamp if timestamp is not None else datetime.now()
         self.tags = tags or []
         self.pinned = pinned
 

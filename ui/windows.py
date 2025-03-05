@@ -153,7 +153,13 @@ class CalculatorWidget(QWidget):
         # 尝试解析时间戳
         try:
             timestamp = float(text.strip())
-            self.update_time_displays(timestamp)
+            # 添加时间戳长度检查
+            timestamp_str = str(int(timestamp))
+            if len(timestamp_str) <= 13:  # 只处理13位以内的时间戳
+                # 如果是13位毫秒时间戳，转换为秒级
+                if len(timestamp_str) == 13:
+                    timestamp = timestamp / 1000
+                self.update_time_displays(timestamp)
         except ValueError:
             pass
 
