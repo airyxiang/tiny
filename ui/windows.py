@@ -69,19 +69,19 @@ class CalculatorWidget(QWidget):
 
         self.result_display = QLineEdit()
         self.result_display.setReadOnly(True)
-        calc_layout.addWidget(self.result_display, 0, 0, 1, 4)
+        calc_layout.addWidget(self.result_display, 0, 0, 5, 4)
 
         # 添加基本运算按钮
-        buttons = [
-            '7', '8', '9', '/',
-            '4', '5', '6', '*',
-            '1', '2', '3', '-',
-            '0', '.', '=', '+'
-        ]
-        positions = [(i + 1, j) for i in range(4) for j in range(4)]
-        for position, button in zip(positions, buttons):
-            btn = QPushButton(button)
-            calc_layout.addWidget(btn, *position)
+        # buttons = [
+        #     '7', '8', '9', '/',
+        #     '4', '5', '6', '*',
+        #     '1', '2', '3', '-',
+        #     '0', '.', '=', '+'
+        # ]
+        # positions = [(i + 1, j) for i in range(4) for j in range(4)]
+        # for position, button in zip(positions, buttons):
+        #     btn = QPushButton(button)
+        #     calc_layout.addWidget(btn, *position)
 
         # 修改日期转换区域
         date_container = QWidget()
@@ -92,6 +92,7 @@ class CalculatorWidget(QWidget):
         timestamp_layout = QVBoxLayout(timestamp_container)
         timestamp_label = QLabel("Timestamp")
         timestamp_label.setStyleSheet("color: white;")
+
         self.timestamp_display = QLineEdit()
         self.timestamp_display.setReadOnly(True)
         self.timestamp_display.setPlaceholderText("Unix timestamp")
