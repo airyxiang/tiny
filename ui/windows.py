@@ -240,6 +240,7 @@ class ClipboardGUI(QMainWindow):
 
         # 确保剪贴板监听器始终运行
         QApplication.instance().clipboard().dataChanged.connect(self.clipboard_manager._on_clipboard_change)
+        self.update_list()
 
     def toggle_window_top(self):
         self.is_top = not self.is_top  # 切换状态
