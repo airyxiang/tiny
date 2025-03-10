@@ -416,6 +416,7 @@ class ClipboardGUI(QMainWindow):
                 color: white;
             }
         """)
+        self.list_widget.itemClicked.connect(self.show_item_content)  # 添加点击事件处理
         self.list_widget.itemDoubleClicked.connect(self.copy_item_to_clipboard)
         clipboard_layout.addWidget(self.list_widget)
 
@@ -720,3 +721,15 @@ class ClipboardGUI(QMainWindow):
         self.hide()
         # 确保窗口隐藏时继续监听剪贴板
         self.clipboard_manager._on_clipboard_change()
+
+
+    def show_item_content(self, item):
+        """在右侧文本编辑区域显示选中项的完整内容"""
+        item_id = item.data(Qt.ItemDataRole.UserRole)
+        for clipboard_item in self.clipboard_manager.items:
+            if clipboard_item.id == item_id:
+                if clipboard_item.content_type == "text":
+                    self.calculator.result_display.setText(clipboard_item.content)
+                else:  # image
+                    self.calculator.result_display.setText("[图片内容]")
+                break
