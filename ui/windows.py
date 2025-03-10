@@ -345,27 +345,27 @@ class ClipboardGUI(QMainWindow):
         button_layout = QVBoxLayout(button_container)
         button_layout.setSpacing(5)
 
-        self.pin_button = QPushButton('📌')
-        self.star_button = QPushButton('⭐')
-        self.tag_button = QPushButton('🏷️')
-
-        for btn in [self.pin_button, self.star_button, self.tag_button]:
-            btn.setFixedSize(30, 30)
-            btn.setStyleSheet("""
-                QPushButton {
-                    background: rgba(255, 255, 255, 30);
-                    border-radius: 15px;
-                    color: white;
-                    font-size: 16px;
-                }
-                QPushButton:hover {
-                    background: rgba(255, 255, 255, 60);
-                }
-            """)
-            button_layout.addWidget(btn)
-
-        button_layout.addStretch()
-        clipboard_layout.addWidget(button_container)
+        # self.pin_button = QPushButton('📌')
+        # self.star_button = QPushButton('⭐')
+        # self.tag_button = QPushButton('🏷️')
+        #
+        # for btn in [self.pin_button, self.star_button, self.tag_button]:
+        #     btn.setFixedSize(30, 30)
+        #     btn.setStyleSheet("""
+        #         QPushButton {
+        #             background: rgba(255, 255, 255, 30);
+        #             border-radius: 15px;
+        #             color: white;
+        #             font-size: 16px;
+        #         }
+        #         QPushButton:hover {
+        #             background: rgba(255, 255, 255, 60);
+        #         }
+        #     """)
+        #     button_layout.addWidget(btn)
+        #
+        # button_layout.addStretch()
+        # clipboard_layout.addWidget(button_container)
 
         # 右侧区域
         right_container = QWidget()
@@ -523,8 +523,8 @@ class ClipboardGUI(QMainWindow):
         clipboard = QApplication.clipboard()
         clipboard.setText(item.text())
 
-        self.list_widget.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        self.list_widget.customContextMenuRequested.connect(self.show_context_menu)
+        # self.list_widget.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        # self.list_widget.customContextMenuRequested.connect(self.show_context_menu)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
