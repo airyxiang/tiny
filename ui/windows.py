@@ -76,51 +76,71 @@ class CalculatorWidget(QWidget):
         input_container = QWidget()
         input_layout = QVBoxLayout(input_container)
         input_layout.setContentsMargins(0, 0, 0, 0)
-        input_layout.setSpacing(0)  # 移除间距
-
-        # 创建一个水平布局来放置文本框和按钮
-        text_button_container = QWidget()
-        text_button_layout = QHBoxLayout(text_button_container)
-        text_button_layout.setContentsMargins(0, 0, 0, 0)
-        text_button_layout.setSpacing(0)  # 移除文本框和按钮之间的间距
-
-        # 设置文本框和按钮的样式
-        self.result_display.setStyleSheet("""
-            QLineEdit {
-                background: rgba(0, 0, 0, 100);
-                border: 1px solid #555;
-                border-top-left-radius: 5px;
-                border-bottom-left-radius: 5px;
-                border-right: none;
-                padding: 10px;
-                color: #00ff00;
-                font-family: monospace;
+        # input_layout.setSpacing(0)
+        input_container.setStyleSheet("""
+            QWidget {
+                background: transparent;
+                border: none;
+                border-radius: 0px;
+                margin-top: 0px;
             }
         """)
 
+        # 创建一个水平布局来放置文本框
+        text_container = QWidget()
+        text_layout = QHBoxLayout(text_container)
+        text_layout.setContentsMargins(0, 0, 0, 0)
+        # text_layout.setSpacing(0)  # 确保文本框容器内也没有间距
+        text_layout.addWidget(self.result_display)
+
+        # 创建按钮容器
+        button_container = QWidget()
+        button_layout = QHBoxLayout(button_container)
+        button_layout.setContentsMargins(0, 0, 0, 0)
+        button_layout.setSpacing(5)  # 确保按钮之间没有间距
+        button_layout.addStretch()  # 添加弹性空间使按钮靠右
+        button_container.setStyleSheet("""
+            QWidget {
+                background: transparent;
+                border: none;
+                border-radius: 0px;
+                margin-top: 0px;
+            }
+        """)
+        
+        # 创建复制和清空按钮
         copy_button = QPushButton()
         copy_button.setIcon(QIcon.fromTheme("edit-copy"))
-        copy_button.setFixedSize(20, 200)  # 调整按钮高度与文本框一致
-        copy_button.setStyleSheet("""
+        copy_button.setFixedSize(30, 30)
+        copy_button.clicked.connect(self.copy_text)
+
+        clear_button = QPushButton()
+        clear_button.setIcon(QIcon.fromTheme("edit-clear"))
+        clear_button.setFixedSize(30, 30)
+        clear_button.clicked.connect(lambda: self.result_display.clear())
+
+        # 设置按钮样式
+        button_style = """
             QPushButton {
-                background: rgba(0, 0, 0, 100);
-                color: #00ff00;
-                border: 1px solid #555;
-                border-left: none;
-                border-top-right-radius: 5px;
-                border-bottom-right-radius: 5px;
-                font-size: 12px;
+                background: transparent;
+                border: none;
+                border-radius: 5px;
+                margin: 0px 0px;
             }
             QPushButton:hover {
                 background: rgba(255, 255, 255, 30);
             }
-        """)
-        copy_button.clicked.connect(self.copy_text)
+        """
+        copy_button.setStyleSheet(button_style)
+        clear_button.setStyleSheet(button_style)
 
-        # 将文本框和按钮添加到水平布局中
-        text_button_layout.addWidget(self.result_display)
-        text_button_layout.addWidget(copy_button)
-        input_layout.addWidget(text_button_container)
+        # 添加按钮到按钮容器
+        button_layout.addWidget(copy_button)
+        button_layout.addWidget(clear_button)
+
+        # 将文本框和按钮容器添加到主容器
+        input_layout.addWidget(text_container)
+        input_layout.addWidget(button_container)
 
         stack_widget = QWidget()
         stack_widget.setLayout(QVBoxLayout())
