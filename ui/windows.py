@@ -68,21 +68,28 @@ class CalculatorWidget(QWidget):
 
         # 在 CalculatorWidget 的 init_ui 方法中
         self.result_display = QLineEdit()
-        self.result_display.setReadOnly(False)  # 设置为可写
-        self.result_display.setMinimumHeight(150)  # 设置最小高度
-        calc_layout.addWidget(self.result_display, 0, 0, 5, 4)
+        self.result_display.setReadOnly(False)
+        self.result_display.setMinimumHeight(200)
+        self.result_display.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)  # 设置文本左上对齐
+        self.result_display.setStyleSheet("""
+            QLineEdit {
+                background: rgba(0, 0, 0, 100);
+                border: 1px solid #555;
+                border-radius: 5px;
+                padding: 10px;
+                color: #00ff00;
+                font-family: monospace;
+            }
+        """)
 
-        # 添加基本运算按钮
-        # buttons = [
-        #     '7', '8', '9', '/',
-        #     '4', '5', '6', '*',
-        #     '1', '2', '3', '-',
-        #     '0', '.', '=', '+'
-        # ]
-        # positions = [(i + 1, j) for i in range(4) for j in range(4)]
-        # for position, button in zip(positions, buttons):
-        #     btn = QPushButton(button)
-        #     calc_layout.addWidget(btn, *position)
+        stack_widget = QWidget()
+        stack_widget.setLayout(QVBoxLayout())
+        stack_widget.layout().setContentsMargins(0, 0, 0, 0)
+
+        stack_widget.layout().addWidget(self.result_display)
+
+        # # 将整个容器添加到计算器布局
+        calc_layout.addWidget(stack_widget, 0, 0, 5, 4)
 
         # 修改日期转换区域
         date_container = QWidget()
@@ -92,8 +99,7 @@ class CalculatorWidget(QWidget):
         timestamp_container = QWidget()
         timestamp_layout = QVBoxLayout(timestamp_container)
         timestamp_label = QLabel("Timestamp")
-        timestamp_label.setStyleSheet("color: white;")
-
+        # timestamp_label.setStyleSheet("color: white;")
         self.timestamp_display = QLineEdit()
         self.timestamp_display.setReadOnly(True)
         self.timestamp_display.setPlaceholderText("Unix timestamp")
@@ -104,13 +110,14 @@ class CalculatorWidget(QWidget):
         utc_container = QWidget()
         utc_layout = QVBoxLayout(utc_container)
         utc_label = QLabel("UTC Time")
-        utc_label.setStyleSheet("color: white;")
+        # utc_label.setStyleSheet("color: white;")
         self.utc_display = QLineEdit()
         self.utc_display.setReadOnly(True)
         self.utc_display.setPlaceholderText("YYYY-MM-DD HH:MM:SS")
         utc_layout.addWidget(utc_label)
         utc_layout.addWidget(self.utc_display)
 
+        date_layout.setContentsMargins(0, 0, 0, 0)
         date_layout.addWidget(timestamp_container)
         date_layout.addWidget(utc_container)
 
@@ -217,6 +224,12 @@ class CalculatorWidget(QWidget):
             # 如果转换过程出错，清空所有显示
             for display in self.base_displays.values():
                 display.clear()
+
+    def copy_text(self):
+        text = self.result_display.text()
+        if text:
+            clipboard = QApplication.clipboard()
+            clipboard.setText(text)
 
 
 class ClipboardGUI(QMainWindow):
