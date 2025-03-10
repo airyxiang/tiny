@@ -112,11 +112,13 @@ class CalculatorWidget(QWidget):
         copy_button = QPushButton()
         copy_button.setIcon(QIcon.fromTheme("edit-copy"))
         copy_button.setFixedSize(30, 30)
+        copy_button.setIconSize(QSize(20, 20))  # 设置图标尺寸
         copy_button.clicked.connect(self.copy_text)
 
         clear_button = QPushButton()
         clear_button.setIcon(QIcon.fromTheme("edit-clear"))
         clear_button.setFixedSize(30, 30)
+        clear_button.setIconSize(QSize(20, 20))  # 设置图标尺寸
         clear_button.clicked.connect(lambda: self.result_display.clear())
 
         # 设置按钮样式
