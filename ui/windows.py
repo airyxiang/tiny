@@ -4,8 +4,7 @@ from PyQt6.QtCore import Qt, QSize, QMimeData
 from PyQt6.QtGui import QAction, QPixmap, QDrag
 from PyQt6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QListWidget, QListWidgetItem, QMenu,
-    QInputDialog, QApplication, QHBoxLayout, QFrame, QLineEdit, QPushButton,
-    QLabel, QGridLayout, QScrollArea
+    QInputDialog, QApplication, QHBoxLayout, QFrame, QLineEdit, QLabel, QGridLayout, QScrollArea
 )
 
 from ui.title_bar import CustomTitleBar
@@ -67,8 +66,10 @@ class CalculatorWidget(QWidget):
         calc_layout = QGridLayout(calc_container)
         calc_layout.setSpacing(5)
 
+        # 在 CalculatorWidget 的 init_ui 方法中
         self.result_display = QLineEdit()
-        self.result_display.setReadOnly(True)
+        self.result_display.setReadOnly(False)  # 设置为可写
+        self.result_display.setMinimumHeight(150)  # 设置最小高度
         calc_layout.addWidget(self.result_display, 0, 0, 5, 4)
 
         # 添加基本运算按钮
