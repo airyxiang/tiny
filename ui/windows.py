@@ -1,10 +1,10 @@
 import base64
 
 from PyQt6.QtCore import Qt, QSize, QMimeData
-from PyQt6.QtGui import QAction, QPixmap, QDrag
+from PyQt6.QtGui import QAction, QPixmap, QDrag, QIcon
 from PyQt6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QListWidget, QListWidgetItem, QMenu,
-    QInputDialog, QApplication, QHBoxLayout, QFrame, QLineEdit, QLabel, QGridLayout, QScrollArea
+    QInputDialog, QApplication, QHBoxLayout, QFrame, QLineEdit, QLabel, QGridLayout, QScrollArea, QPushButton
 )
 
 from ui.title_bar import CustomTitleBar
@@ -70,26 +70,69 @@ class CalculatorWidget(QWidget):
         self.result_display = QLineEdit()
         self.result_display.setReadOnly(False)
         self.result_display.setMinimumHeight(200)
-        self.result_display.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)  # 设置文本左上对齐
+        self.result_display.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+
+        # 创建一个容器来包装文本框和按钮
+        input_container = QWidget()
+        input_layout = QVBoxLayout(input_container)
+        input_layout.setContentsMargins(0, 0, 0, 0)
+        input_layout.setSpacing(0)  # 移除间距
+
+        # 创建一个水平布局来放置文本框和按钮
+        text_button_container = QWidget()
+        text_button_layout = QHBoxLayout(text_button_container)
+        text_button_layout.setContentsMargins(0, 0, 0, 0)
+        text_button_layout.setSpacing(0)  # 移除文本框和按钮之间的间距
+
+        # 设置文本框和按钮的样式
         self.result_display.setStyleSheet("""
             QLineEdit {
                 background: rgba(0, 0, 0, 100);
                 border: 1px solid #555;
-                border-radius: 5px;
+                border-top-left-radius: 5px;
+                border-bottom-left-radius: 5px;
+                border-right: none;
                 padding: 10px;
                 color: #00ff00;
                 font-family: monospace;
             }
         """)
 
+        copy_button = QPushButton()
+        copy_button.setIcon(QIcon.fromTheme("edit-copy"))
+        copy_button.setFixedSize(20, 200)  # 调整按钮高度与文本框一致
+        copy_button.setStyleSheet("""
+            QPushButton {
+                background: rgba(0, 0, 0, 100);
+                color: #00ff00;
+                border: 1px solid #555;
+                border-left: none;
+                border-top-right-radius: 5px;
+                border-bottom-right-radius: 5px;
+                font-size: 12px;
+            }
+            QPushButton:hover {
+                background: rgba(255, 255, 255, 30);
+            }
+        """)
+        copy_button.clicked.connect(self.copy_text)
+
+        # 将文本框和按钮添加到水平布局中
+        text_button_layout.addWidget(self.result_display)
+        text_button_layout.addWidget(copy_button)
+        input_layout.addWidget(text_button_container)
+
         stack_widget = QWidget()
         stack_widget.setLayout(QVBoxLayout())
         stack_widget.layout().setContentsMargins(0, 0, 0, 0)
+        stack_widget.layout().addWidget(input_container)
 
-        stack_widget.layout().addWidget(self.result_display)
-
-        # # 将整个容器添加到计算器布局
+        # 将整个容器添加到计算器布局
         calc_layout.addWidget(stack_widget, 0, 0, 5, 4)
+
+        stack_widget.setLayout(QVBoxLayout())
+        stack_widget.layout().setContentsMargins(0, 0, 0, 0)
+        stack_widget.layout().addWidget(input_container)
 
         # 修改日期转换区域
         date_container = QWidget()
