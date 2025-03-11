@@ -1,7 +1,7 @@
 import base64
 
-from PyQt6.QtCore import Qt, QSize, QMimeData, QRect
-from PyQt6.QtGui import QAction, QPixmap, QDrag, QIcon, QPainter, QTextOption
+from PyQt6.QtCore import Qt, QSize, QMimeData
+from PyQt6.QtGui import QAction, QPixmap, QDrag, QIcon, QPainter, QTextOption, QSyntaxHighlighter, QTextCharFormat
 from PyQt6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QListWidget, QListWidgetItem, QMenu,
     QInputDialog, QApplication, QHBoxLayout, QFrame, QLineEdit, QLabel, QGridLayout, QScrollArea, QPushButton,
@@ -100,6 +100,7 @@ class CalculatorWidget(QWidget):
         button_layout.setContentsMargins(0, 0, 0, 0)
         button_layout.setSpacing(5)  # 确保按钮之间没有间距
         button_layout.addStretch()  # 添加弹性空间使按钮靠右
+        button_container.setFixedHeight(30)  # 设置按钮容器的固定高度
         button_container.setStyleSheet("""
             QWidget {
                 background: transparent;
@@ -300,10 +301,11 @@ class CalculatorWidget(QWidget):
                 display.clear()
 
     def toggle_word_wrap(self):
-        if self.result_display.wordWrapMode() == QTextOption.WrapMode.NoWrap:
-            self.result_display.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        current_mode = self.result_display.lineWrapMode()
+        if current_mode == QPlainTextEdit.LineWrapMode.NoWrap:
+            self.result_display.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
         else:
-            self.result_display.setWordWrapMode(QTextOption.WrapMode.NoWrap)
+            self.result_display.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
 
     def copy_text(self):
         # Update to use toPlainText() instead of text()
@@ -744,71 +746,57 @@ class ClipboardGUI(QMainWindow):
         for clipboard_item in self.clipboard_manager.items:
             if clipboard_item.id == item_id:
                 if clipboard_item.content_type == "text":
-                    self.calculator.result_display.setText(clipboard_item.content)
+                    self.calculator.result_display.setPlainText(clipboard_item.content)
                 else:  # image
-                    self.calculator.result_display.setText("[图片内容]")
+                    self.calculator.result_display.setPlainText("[图片内容]")
                 break
 
 
-class LineNumberArea(QWidget):
+class LineNumberHighlighter(QSyntaxHighlighter):
     def __init__(self, editor):
-        super().__init__(editor)
+        super().__init__(editor.document())
         self.editor = editor
+        self.line_format = QTextCharFormat()
+        self.line_format.setBackground(Qt.GlobalColor.lightGray)
+        self.line_format.setForeground(Qt.GlobalColor.black)
 
-    def sizeHint(self):
-        return QSize(self.editor.line_number_area_width(), 0)
-
-    def paintEvent(self, event):
-        self.editor.line_number_area_paint_event(event)
+    def highlightBlock(self, text):
+        block_number = self.currentBlock().blockNumber()
+        self.setFormat(0, len(text), self.line_format)
+        margin_width = self.editor.fontMetrics().horizontalAdvance('9') * len(str(block_number + 1)) + 5
+        if margin_width > self.editor.line_number_margin_width:
+            self.editor.line_number_margin_width = margin_width
+            self.editor.updateLineNumberAreaWidth()
 
 
 class CodeEditor(QPlainTextEdit):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.line_number_area = LineNumberArea(self)
-        self.blockCountChanged.connect(self.update_line_number_area_width)
-        self.updateRequest.connect(self.update_line_number_area)
-        self.update_line_number_area_width()
-        self.setWordWrapMode(QTextOption.WrapMode.NoWrap)  # 默认不换行
+        self.line_number_margin_width = 10
+        self.highlighter = LineNumberHighlighter(self)
+        self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)  # 默认不换行
+        self.updateLineNumberAreaWidth()
 
-    def line_number_area_width(self):
-        digits = len(str(max(1, self.blockCount())))
-        space = 3 + self.fontMetrics().horizontalAdvance('9') * digits
-        return space
+    def updateLineNumberAreaWidth(self):
+        self.setViewportMargins(self.line_number_margin_width, 0, 0, 0)
 
-    def update_line_number_area_width(self):
-        self.setViewportMargins(self.line_number_area_width(), 0, 0, 0)
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        # 绘制行号区域
+        painter = QPainter(self.viewport())
+        painter.fillRect(0, 0, self.line_number_margin_width, self.height(), Qt.GlobalColor.lightGray)
 
-    def update_line_number_area(self, rect, dy):
-        if dy:
-            self.line_number_area.scroll(0, dy)
-        else:
-            self.line_number_area.update(0, rect.y(), self.line_number_area.width(), rect.height())
-        if rect.contains(self.viewport().rect()):
-            self.update_line_number_area_width()
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        cr = self.contentsRect()
-        self.line_number_area.setGeometry(QRect(cr.left(), cr.top(), self.line_number_area_width(), cr.height()))
-
-    def line_number_area_paint_event(self, event):
-        painter = QPainter(self.line_number_area)
-        painter.fillRect(event.rect(), Qt.GlobalColor.lightGray)
         block = self.firstVisibleBlock()
         block_number = block.blockNumber()
-        offset = self.contentOffset()
-        top = self.blockBoundingGeometry(block).translated(offset).top()
-        bottom = top + self.blockBoundingRect(block).height()
+        top = self.blockBoundingGeometry(block).translated(self.contentOffset()).top()
 
         while block.isValid() and top <= event.rect().bottom():
-            if block.isVisible() and bottom >= event.rect().top():
+            if block.isVisible() and top >= event.rect().top():
                 number = str(block_number + 1)
                 painter.setPen(Qt.GlobalColor.black)
-                painter.drawText(0, int(top), self.line_number_area.width(),
+                painter.drawText(0, int(top), self.line_number_margin_width - 5,
                                  self.fontMetrics().height(),
                                  Qt.AlignmentFlag.AlignRight, number)
             block = block.next()
-            top = bottom
-            bottom = top + self.blockBoundingRect(block).height()
+            top = self.blockBoundingGeometry(block).translated(self.contentOffset()).top()
             block_number += 1
