@@ -415,7 +415,7 @@ class ClipboardGUI(QMainWindow):
                 margin: 5px;
             }
         """)
-        bg_layout.addWidget(self.search_input)
+        # bg_layout.addWidget(self.search_input)
 
         # 中间区域容器
         middle_container = QWidget()
@@ -447,10 +447,10 @@ class ClipboardGUI(QMainWindow):
         self.list_widget.itemDoubleClicked.connect(self.copy_item_to_clipboard)
         clipboard_layout.addWidget(self.list_widget)
 
-        # 右侧按钮栏
-        button_container = QWidget()
-        button_layout = QVBoxLayout(button_container)
-        button_layout.setSpacing(5)
+        # # 右侧按钮栏
+        # button_container = QWidget()
+        # button_layout = QVBoxLayout(button_container)
+        # button_layout.setSpacing(5)
 
         # self.pin_button = QPushButton('📌')
         # self.star_button = QPushButton('⭐')
@@ -477,6 +477,8 @@ class ClipboardGUI(QMainWindow):
         # 右侧区域
         right_container = QWidget()
         right_layout = QVBoxLayout(right_container)
+
+        right_layout.addWidget(self.search_input)
 
         # MFA 区域
         mfa_label = QLabel("MFA")
