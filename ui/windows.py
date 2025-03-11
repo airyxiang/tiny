@@ -1,6 +1,6 @@
 import base64
 
-from PyQt6.QtCore import Qt, QSize, QMimeData, QRect
+from PyQt6.QtCore import Qt, QSize, QMimeData
 from PyQt6.QtGui import QAction, QPixmap, QDrag, QIcon, QPainter, QSyntaxHighlighter, QTextCharFormat, \
     QColor
 from PyQt6.QtWidgets import (
@@ -761,22 +761,17 @@ class LineNumberHighlighter(QSyntaxHighlighter):
         self.line_format.setBackground(Qt.GlobalColor.lightGray)
         self.line_format.setForeground(Qt.GlobalColor.black)
 
-    def highlightBlock(self, text):
-        block_number = self.currentBlock().blockNumber()
-        self.setFormat(0, len(text), self.line_format)
-        margin_width = self.editor.fontMetrics().horizontalAdvance('9') * len(str(block_number + 1)) + 5
-        if margin_width > self.editor.line_number_margin_width:
-            self.editor.line_number_margin_width = margin_width
-            self.editor.updateLineNumberAreaWidth()
-
 
 class CodeEditor(QPlainTextEdit):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.line_number_margin_width = 35
-        self.highlighter = LineNumberHighlighter(self)
+        self.line_number_area = LineNumberArea(self)
+        self.blockCountChanged.connect(self.updateLineNumberAreaWidth)
+        self.updateRequest.connect(self.updateLineNumberArea)
+        self.updateLineNumberAreaWidth()
+
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
-        self.updateViewportMargins()  # Changed method name
+        self.document().setDocumentMargin(0)
 
         self.setStyleSheet("""
             QPlainTextEdit {
@@ -784,37 +779,62 @@ class CodeEditor(QPlainTextEdit):
                 color: #ffffff;
                 border: none;
                 selection-background-color: #214283;
+                font-family: "Menlo", monospace;
+                font-size: 12px;
             }
         """)
 
-    def updateViewportMargins(self):  # New method name
-        self.setViewportMargins(self.line_number_margin_width, 0, 0, 0)
+    def lineNumberAreaWidth(self):
+        digits = len(str(max(1, self.blockCount())))
+        space = 10 + self.fontMetrics().horizontalAdvance('9') * digits
+        return space
 
-    def paintEvent(self, event):
-        super().paintEvent(event)
-        # 绘制行号区域
-        painter = QPainter(self.viewport())
-        line_number_area = QRect(0, 0, self.line_number_margin_width, self.height())
+    def updateLineNumberAreaWidth(self):
+        self.setViewportMargins(self.lineNumberAreaWidth(), 0, 0, 0)
 
-        # 绘制行号背景
-        painter.fillRect(line_number_area, QColor("#313335"))
+    def updateLineNumberArea(self, rect, dy):
+        if dy:
+            self.line_number_area.scroll(0, dy)
+        else:
+            self.line_number_area.update(0, rect.y(), self.line_number_area.width(), rect.height())
+        if rect.contains(self.viewport().rect()):
+            self.updateLineNumberAreaWidth()
 
-        # 绘制分隔线
-        painter.setPen(QColor("#3b3b3b"))
-        painter.drawLine(self.line_number_margin_width - 1, 0,
-                         self.line_number_margin_width - 1, self.height())
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        cr = self.contentsRect()
+        self.line_number_area.setGeometry(cr.left(), cr.top(), self.lineNumberAreaWidth(), cr.height())
+
+    def lineNumberAreaPaintEvent(self, event):
+        painter = QPainter(self.line_number_area)
+        painter.fillRect(event.rect(), QColor("#313335"))
 
         block = self.firstVisibleBlock()
         block_number = block.blockNumber()
-        top = self.blockBoundingGeometry(block).translated(self.contentOffset()).top()
+        offset = self.contentOffset()
+        top = self.blockBoundingGeometry(block).translated(offset).top()
+        bottom = top + self.blockBoundingRect(block).height()
 
         while block.isValid() and top <= event.rect().bottom():
-            if block.isVisible() and top >= event.rect().top():
+            if block.isVisible() and bottom >= event.rect().top():
                 number = str(block_number + 1)
-                painter.setPen(QColor("#787878"))  # 行号颜色
-                painter.drawText(0, int(top), self.line_number_margin_width - 8,
+                painter.setPen(QColor("#787878"))
+                painter.drawText(0, int(top), self.line_number_area.width(),
                                  self.fontMetrics().height(),
-                                 Qt.AlignmentFlag.AlignRight, number)
+                                 Qt.AlignmentFlag.AlignCenter, number)
             block = block.next()
-            top = self.blockBoundingGeometry(block).translated(self.contentOffset()).top()
+            top = bottom
+            bottom = top + self.blockBoundingRect(block).height()
             block_number += 1
+
+
+class LineNumberArea(QWidget):
+    def __init__(self, editor):
+        super().__init__(editor)
+        self.editor = editor
+
+    def sizeHint(self):
+        return QSize(self.editor.lineNumberAreaWidth(), 0)
+
+    def paintEvent(self, event):
+        self.editor.lineNumberAreaPaintEvent(event)
