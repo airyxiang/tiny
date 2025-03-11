@@ -130,7 +130,6 @@ class CalculatorWidget(QWidget):
         clear_button.clicked.connect(lambda: self.result_display.clear())
 
         # 设置按钮样式
-        # 设置按钮样式
         button_style = """
             QPushButton {
                 background: transparent;
