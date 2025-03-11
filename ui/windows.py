@@ -1,7 +1,8 @@
 import base64
 
-from PyQt6.QtCore import Qt, QSize, QMimeData
-from PyQt6.QtGui import QAction, QPixmap, QDrag, QIcon, QPainter, QTextOption, QSyntaxHighlighter, QTextCharFormat
+from PyQt6.QtCore import Qt, QSize, QMimeData, QRect
+from PyQt6.QtGui import QAction, QPixmap, QDrag, QIcon, QPainter, QSyntaxHighlighter, QTextCharFormat, \
+    QColor
 from PyQt6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QListWidget, QListWidgetItem, QMenu,
     QInputDialog, QApplication, QHBoxLayout, QFrame, QLineEdit, QLabel, QGridLayout, QScrollArea, QPushButton,
@@ -772,19 +773,36 @@ class LineNumberHighlighter(QSyntaxHighlighter):
 class CodeEditor(QPlainTextEdit):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.line_number_margin_width = 10
+        self.line_number_margin_width = 35
         self.highlighter = LineNumberHighlighter(self)
-        self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)  # 默认不换行
-        self.updateLineNumberAreaWidth()
+        self.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
+        self.updateViewportMargins()  # Changed method name
 
-    def updateLineNumberAreaWidth(self):
+        self.setStyleSheet("""
+            QPlainTextEdit {
+                background-color: #2b2b2b;
+                color: #ffffff;
+                border: none;
+                selection-background-color: #214283;
+            }
+        """)
+
+    def updateViewportMargins(self):  # New method name
         self.setViewportMargins(self.line_number_margin_width, 0, 0, 0)
 
     def paintEvent(self, event):
         super().paintEvent(event)
         # 绘制行号区域
         painter = QPainter(self.viewport())
-        painter.fillRect(0, 0, self.line_number_margin_width, self.height(), Qt.GlobalColor.lightGray)
+        line_number_area = QRect(0, 0, self.line_number_margin_width, self.height())
+
+        # 绘制行号背景
+        painter.fillRect(line_number_area, QColor("#313335"))
+
+        # 绘制分隔线
+        painter.setPen(QColor("#3b3b3b"))
+        painter.drawLine(self.line_number_margin_width - 1, 0,
+                         self.line_number_margin_width - 1, self.height())
 
         block = self.firstVisibleBlock()
         block_number = block.blockNumber()
@@ -793,8 +811,8 @@ class CodeEditor(QPlainTextEdit):
         while block.isValid() and top <= event.rect().bottom():
             if block.isVisible() and top >= event.rect().top():
                 number = str(block_number + 1)
-                painter.setPen(Qt.GlobalColor.black)
-                painter.drawText(0, int(top), self.line_number_margin_width - 5,
+                painter.setPen(QColor("#787878"))  # 行号颜色
+                painter.drawText(0, int(top), self.line_number_margin_width - 8,
                                  self.fontMetrics().height(),
                                  Qt.AlignmentFlag.AlignRight, number)
             block = block.next()
