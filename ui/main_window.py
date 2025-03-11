@@ -1,13 +1,15 @@
 import base64
 
 from PyQt6.QtCore import Qt, QSize
-from PyQt6.QtGui import QPixmap, QAction
+from PyQt6.QtGui import QPixmap, QAction, QIcon
 from PyQt6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QApplication, QLineEdit, QHBoxLayout, QLabel, \
     QScrollArea, QListWidget, QGridLayout, QFrame, QListWidgetItem, QInputDialog, QMenu
 
 from .calculator import CalculatorWidget
 from .list_widgets import DraggableListWidget
-from .title_bar import CustomTitleBar
+from .styles import TITLE_BAR_STYLE, SEARCH_STYLE, PAST_STYLE, SCROLL_STYLE, MFA_STYLE, BACKGROUND_STYLE, \
+    BACKGROUND_FRAME_STYLE, CALCULATOR_STYLE
+from .title import CustomTitleBar
 
 
 class ClipboardGUI(QMainWindow):
@@ -38,32 +40,10 @@ class ClipboardGUI(QMainWindow):
         self.is_top = not self.is_top  # 切换状态
         if self.is_top:
             self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowStaysOnTopHint)
-            self.title_bar.pin_button.setStyleSheet("""
-                QPushButton {
-                    background: rgba(255, 255, 255, 30);
-                    color: red;
-                    border: 10px;
-                    width: 20px;
-                    height: 20px;
-                }
-                QPushButton:hover {
-                    background: rgba(255, 255, 255, 90);
-                }
-            """)
+            self.title_bar.pin_button.setStyleSheet(TITLE_BAR_STYLE)
         else:
             self.setWindowFlags(self.windowFlags() & ~Qt.WindowType.WindowStaysOnTopHint)
-            self.title_bar.pin_button.setStyleSheet("""
-                QPushButton {
-                    background: transparent;
-                    color: white;
-                    border: 10px;
-                    width: 20px;
-                    height: 20px;
-                }
-                QPushButton:hover {
-                    background: rgba(255, 255, 255, 30);
-                }
-            """)
+            self.title_bar.pin_button.setStyleSheet(TITLE_BAR_STYLE)
         self.show()  # 重新显示窗口
 
     def init_ui(self):
@@ -91,16 +71,7 @@ class ClipboardGUI(QMainWindow):
         self.search_input = QLineEdit()
         self.search_input.setPlaceholderText('搜索内容或标签...')
         self.search_input.textChanged.connect(self.search_items)
-        self.search_input.setStyleSheet("""
-            QLineEdit {
-                border: 1px solid #555;
-                border-radius: 15px;
-                padding: 5px 15px;
-                background: rgba(255, 255, 255, 200);
-                color: #333;
-                margin: 5px;
-            }
-        """)
+        self.search_input.setStyleSheet(SEARCH_STYLE)
         # bg_layout.addWidget(self.search_input)
 
         # 中间区域容器
@@ -112,53 +83,10 @@ class ClipboardGUI(QMainWindow):
         clipboard_layout = QHBoxLayout(clipboard_container)
 
         self.list_widget = DraggableListWidget()
-        self.list_widget.setStyleSheet("""
-            QListWidget {
-                background: rgba(0, 0, 0, 50);
-                border: 1px solid rgba(255, 255, 255, 50);
-                border-radius: 5px;
-            }
-            QListWidget::item {
-                background: rgba(255, 255, 255, 180);
-                border-radius: 5px;
-                margin: 2px 5px;
-                padding: 5px;
-            }
-            QListWidget::item:selected {
-                background: rgba(0, 120, 215, 180);
-                color: white;
-            }
-        """)
+        self.list_widget.setStyleSheet(PAST_STYLE)
         self.list_widget.itemClicked.connect(self.show_item_content)  # 添加点击事件处理
         self.list_widget.itemDoubleClicked.connect(self.copy_item_to_clipboard)
         clipboard_layout.addWidget(self.list_widget)
-
-        # # 右侧按钮栏
-        # button_container = QWidget()
-        # button_layout = QVBoxLayout(button_container)
-        # button_layout.setSpacing(5)
-
-        # self.pin_button = QPushButton('📌')
-        # self.star_button = QPushButton('⭐')
-        # self.tag_button = QPushButton('🏷️')
-        #
-        # for btn in [self.pin_button, self.star_button, self.tag_button]:
-        #     btn.setFixedSize(30, 30)
-        #     btn.setStyleSheet("""
-        #         QPushButton {
-        #             background: rgba(255, 255, 255, 30);
-        #             border-radius: 15px;
-        #             color: white;
-        #             font-size: 16px;
-        #         }
-        #         QPushButton:hover {
-        #             background: rgba(255, 255, 255, 60);
-        #         }
-        #     """)
-        #     button_layout.addWidget(btn)
-        #
-        # button_layout.addStretch()
-        # clipboard_layout.addWidget(button_container)
 
         # 右侧区域
         right_container = QWidget()
@@ -174,25 +102,7 @@ class ClipboardGUI(QMainWindow):
         # 创建滚动区域
         scroll_area = QScrollArea()
         scroll_area.setWidgetResizable(True)
-        scroll_area.setStyleSheet("""
-            QScrollArea {
-                background: transparent;
-                border: none;
-            }
-            QScrollBar:vertical {
-                background: rgba(255, 255, 255, 30);
-                width: 10px;
-                border-radius: 5px;
-            }
-            QScrollBar::handle:vertical {
-                background: rgba(255, 255, 255, 60);
-                border-radius: 5px;
-                min-height: 20px;
-            }
-            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
-                height: 0px;
-            }
-        """)
+        scroll_area.setStyleSheet(SCROLL_STYLE)
 
         # 修改 MFA 显示区域
         mfa_container = QWidget()
@@ -201,27 +111,7 @@ class ClipboardGUI(QMainWindow):
 
         self.mfa_displays = {}
         self.mfa_list = QWidget()
-        self.mfa_list.setStyleSheet("""
-            QWidget {
-                background: rgba(0, 0, 0, 50);
-                border: 1px solid rgba(255, 255, 255, 50);
-                border-radius: 5px;
-                padding: 5px;
-            }
-            QLabel {
-                color: white;
-                background: transparent;
-                border: none;
-            }
-            QLineEdit {
-                background: rgba(0, 0, 0, 100);
-                border: 1px solid #555;
-                border-radius: 5px;
-                padding: 5px;
-                color: #00ff00;
-                font-family: monospace;
-            }
-        """)
+        self.mfa_list.setStyleSheet(MFA_STYLE)
 
         scroll_area.setWidget(self.mfa_list)
         right_layout.addWidget(scroll_area)
@@ -240,69 +130,15 @@ class ClipboardGUI(QMainWindow):
         middle_layout.addWidget(right_container, 3)
 
         bg_layout.addWidget(middle_container)
-
         # 设置整体样式
-        self.setStyleSheet("""
-            #background {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-                    stop:0 rgba(40, 40, 40, 230),
-                    stop:1 rgba(80, 80, 80, 230));
-                border-radius: 10px;
-            }
-            QPushButton {
-                background: transparent;
-                color: white;
-                border: none;
-            }
-            QPushButton:hover {
-                background: rgba(255, 255, 255, 30);
-            }
-            QWidget {
-                background: transparent;
-            }
-        """)
+        self.setStyleSheet(BACKGROUND_STYLE)
 
         # 设置背景框架的样式
-        background.setStyleSheet("""
-            QFrame#background {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-                    stop:0 rgba(40, 40, 40, 230),
-                    stop:1 rgba(80, 80, 80, 230));
-                border-radius: 10px;
-            }
-        """)
+        background.setStyleSheet(BACKGROUND_FRAME_STYLE)
 
         # 底部计算器区域
         self.calculator = CalculatorWidget()
-        self.calculator.setStyleSheet("""
-            QWidget {
-                background: rgba(255, 255, 255, 20);
-                border-radius: 10px;
-                color: white;
-            }
-            QPushButton {
-                background: rgba(255, 255, 255, 30);
-                border-radius: 5px;
-                min-height: 30px;
-                font-size: 14px;
-            }
-            QPushButton:hover {
-                background: rgba(255, 255, 255, 50);
-            }
-            QLineEdit {
-                background: rgba(0, 0, 0, 100);
-                border: 1px solid #555;
-                border-radius: 5px;
-                padding: 5px;
-                color: #00ff00;
-            }
-            QComboBox {
-                background: rgba(255, 255, 255, 30);
-                border: 1px solid #555;
-                border-radius: 5px;
-                padding: 5px;
-            }
-        """)
+        self.calculator.setStyleSheet(CALCULATOR_STYLE)
         bg_layout.addWidget(self.calculator)
 
         main_layout.addWidget(background)
@@ -435,7 +271,7 @@ class ClipboardGUI(QMainWindow):
         event.ignore()
         self.hide()
         # 确保窗口隐藏时继续监听剪贴板
-        self.clipboard_manager._on_clipboard_change()
+        # self.clipboard_manager._on_clipboard_change()
 
     def show_item_content(self, item):
         """在右侧文本编辑区域显示选中项的完整内容"""

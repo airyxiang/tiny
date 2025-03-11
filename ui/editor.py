@@ -2,6 +2,8 @@ from PyQt6.QtCore import Qt, QSize
 from PyQt6.QtGui import QPainter, QColor, QSyntaxHighlighter, QTextCharFormat
 from PyQt6.QtWidgets import QPlainTextEdit, QWidget
 
+from ui.styles import EDITOR_STYLE
+
 
 class LineNumberHighlighter(QSyntaxHighlighter):
     def __init__(self, editor):
@@ -35,16 +37,7 @@ class CodeEditor(QPlainTextEdit):
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
         self.document().setDocumentMargin(0)
 
-        self.setStyleSheet("""
-            QPlainTextEdit {
-                background-color: #2b2b2b;
-                color: #ffffff;
-                border: none;
-                selection-background-color: #214283;
-                font-family: "Menlo", monospace;
-                font-size: 12px;
-            }
-        """)
+        self.setStyleSheet(EDITOR_STYLE)
 
     def lineNumberAreaWidth(self):
         digits = len(str(max(1, self.blockCount())))

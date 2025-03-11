@@ -50,3 +50,181 @@ BUTTON_STYLE = """
         background-color: #2656c1;
     }
 """
+
+SEARCH_STYLE = """
+    QLineEdit {
+        border: 1px solid #555;
+        border-radius: 15px;
+        padding: 5px 15px;
+        background: rgba(255, 255, 255, 200);
+        color: #333;
+        margin: 5px;
+    }
+"""
+
+PAST_STYLE = """
+    QListWidget {
+        background: rgba(0, 0, 0, 50);
+        border: 1px solid rgba(255, 255, 255, 50);
+        border-radius: 5px;
+    }
+    QListWidget::item {
+        background: rgba(255, 255, 255, 180);
+        border-radius: 5px;
+        margin: 2px 5px;
+        padding: 5px;
+    }
+    QListWidget::item:selected {
+        background: rgba(0, 120, 215, 180);
+        color: white;
+    }
+"""
+
+SCROLL_STYLE = """
+    QScrollArea {
+        background: transparent;
+        border: none;
+    }
+    QScrollBar:vertical {
+        background: rgba(255, 255, 255, 30);
+        width: 10px;
+        border-radius: 5px;
+    }
+    QScrollBar::handle:vertical {
+        background: rgba(255, 255, 255, 60);
+        border-radius: 5px;
+        min-height: 20px;
+    }
+    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+        height: 0px;
+    }
+"""
+
+MFA_STYLE = """
+    QWidget {
+        background: rgba(0, 0, 0, 50);
+        border: 1px solid rgba(255, 255, 255, 50);
+        border-radius: 5px;
+        padding: 5px;
+    }
+    QLabel {
+        color: white;
+        background: transparent;
+        border: none;
+    }
+    QLineEdit {
+        background: rgba(0, 0, 0, 100);
+        border: 1px solid #555;
+        border-radius: 5px;
+        padding: 5px;
+        color: #00ff00;
+        font-family: monospace;
+    }
+"""
+
+BACKGROUND_STYLE = """
+    #background {
+        background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+            stop:0 rgba(40, 40, 40, 230),
+            stop:1 rgba(80, 80, 80, 230));
+        border-radius: 10px;
+    }
+    QPushButton {
+        background: transparent;
+        color: white;
+        border: none;
+    }
+    QPushButton:hover {
+        background: rgba(255, 255, 255, 30);
+    }
+    QWidget {
+        background: transparent;
+    }
+"""
+
+BACKGROUND_FRAME_STYLE = """
+    QFrame#background {
+        background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+            stop:0 rgba(40, 40, 40, 230),
+            stop:1 rgba(80, 80, 80, 230));
+        border-radius: 10px;
+    }
+"""
+
+CALCULATOR_STYLE = """
+    QWidget {
+        background: rgba(255, 255, 255, 20);
+        border-radius: 10px;
+        color: white;
+    }
+    QPushButton {
+        background: rgba(255, 255, 255, 30);
+        border-radius: 5px;
+        min-height: 30px;
+        font-size: 14px;
+    }
+    QPushButton:hover {
+        background: rgba(255, 255, 255, 50);
+    }
+    QLineEdit {
+        background: rgba(0, 0, 0, 100);
+        border: 1px solid #555;
+        border-radius: 5px;
+        padding: 5px;
+        color: #00ff00;
+    }
+    QComboBox {
+        background: rgba(255, 255, 255, 30);
+        border: 1px solid #555;
+        border-radius: 5px;
+        padding: 5px;
+    }
+"""
+
+EDITOR_STYLE = """
+    QPlainTextEdit {
+        background-color: #2b2b2b;
+        color: #ffffff;
+        border: none;
+        selection-background-color: #214283;
+        font-family: "Menlo", monospace;
+        font-size: 12px;
+    }
+"""
+
+CONVERSION_STYLE = """
+    background: rgba(0, 0, 0, 100);
+    border: 1px solid #555;
+    border-radius: 5px;
+    padding: 5px;
+    color: #00ff00;
+"""
+
+INPUT_STYLE = """
+    QWidget {
+        background: transparent;
+        border: none;
+        border-radius: 0px;
+        margin-top: 0px;
+    }
+"""
+
+SMALL_BUTTON_STYLE = """
+    QPushButton {
+        background: transparent;
+        border: none;
+        border-radius: 2px;
+        padding: 2px;
+        margin: 5px;
+        min-width: 15px;
+        min-height: 15px;
+        max-width: 15px;
+        max-height: 15px;
+    }
+    QPushButton:hover {
+        background: rgba(255, 255, 255, 30);
+    }
+    QPushButton:pressed {
+        background: rgba(255, 255, 255, 50);
+    }
+"""

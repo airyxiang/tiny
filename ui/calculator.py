@@ -4,6 +4,7 @@ from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLineEdit, QLabel
     QPushButton, QPlainTextEdit
 
 from .editor import CodeEditor
+from .styles import CONVERSION_STYLE, INPUT_STYLE, SMALL_BUTTON_STYLE
 
 
 class CalculatorWidget(QWidget):
@@ -29,13 +30,7 @@ class CalculatorWidget(QWidget):
             label.setStyleSheet("color: white;qproperty-alignment: AlignCenter;")
             value_display = QLineEdit()
             value_display.setReadOnly(True)
-            value_display.setStyleSheet("""
-                background: rgba(0, 0, 0, 100);
-                border: 1px solid #555;
-                border-radius: 5px;
-                padding: 5px;
-                color: #00ff00;
-            """)
+            value_display.setStyleSheet(CONVERSION_STYLE)
             conversion_layout.addWidget(label, i, 0)
             conversion_layout.addWidget(value_display, i, 1)
             self.base_displays[base] = value_display
@@ -56,14 +51,7 @@ class CalculatorWidget(QWidget):
         input_layout = QVBoxLayout(input_container)
         input_layout.setContentsMargins(0, 0, 0, 0)
         input_layout.setSpacing(0)
-        input_container.setStyleSheet("""
-            QWidget {
-                background: transparent;
-                border: none;
-                border-radius: 0px;
-                margin-top: 0px;
-            }
-        """)
+        input_container.setStyleSheet(INPUT_STYLE)
 
         # 创建一个水平布局来放置文本框
         text_container = QWidget()
@@ -79,13 +67,7 @@ class CalculatorWidget(QWidget):
         button_layout.setSpacing(2)  # 减小按钮间距
         button_layout.addStretch()
         button_container.setFixedHeight(25)  # 设置容器高度为15
-        button_container.setStyleSheet("""
-            QWidget {
-                background: transparent;
-                border: none;
-                margin: 0px;
-            }
-        """)
+        button_container.setStyleSheet(INPUT_STYLE)
 
         wrap_button = QPushButton()
         wrap_button.setIcon(QIcon.fromTheme("format-justify-fill"))
@@ -107,29 +89,9 @@ class CalculatorWidget(QWidget):
         clear_button.clicked.connect(lambda: self.result_display.clear())
 
         # 设置按钮样式
-        button_style = """
-            QPushButton {
-                background: transparent;
-                border: none;
-                border-radius: 2px;
-                padding: 2px;
-                margin: 5px;
-                min-width: 15px;
-                min-height: 15px;
-                max-width: 15px;
-                max-height: 15px;
-            }
-            QPushButton:hover {
-                background: rgba(255, 255, 255, 30);
-            }
-            QPushButton:pressed {
-                background: rgba(255, 255, 255, 50);
-            }
-        """
-
-        wrap_button.setStyleSheet(button_style)
-        copy_button.setStyleSheet(button_style)
-        clear_button.setStyleSheet(button_style)
+        wrap_button.setStyleSheet(SMALL_BUTTON_STYLE)
+        copy_button.setStyleSheet(SMALL_BUTTON_STYLE)
+        clear_button.setStyleSheet(SMALL_BUTTON_STYLE)
 
         # 添加按钮到按钮容器
         button_layout.addWidget(wrap_button)
