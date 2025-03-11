@@ -78,7 +78,7 @@ class CalculatorWidget(QWidget):
         input_container = QWidget()
         input_layout = QVBoxLayout(input_container)
         input_layout.setContentsMargins(0, 0, 0, 0)
-        # input_layout.setSpacing(0)
+        input_layout.setSpacing(0)
         input_container.setStyleSheet("""
             QWidget {
                 background: transparent;
@@ -92,57 +92,66 @@ class CalculatorWidget(QWidget):
         text_container = QWidget()
         text_layout = QHBoxLayout(text_container)
         text_layout.setContentsMargins(0, 0, 0, 0)
-        # text_layout.setSpacing(0)  # 确保文本框容器内也没有间距
+        text_layout.setSpacing(0)  # 确保文本框容器内也没有间距
         text_layout.addWidget(self.result_display)
 
         # 创建按钮容器
         button_container = QWidget()
         button_layout = QHBoxLayout(button_container)
         button_layout.setContentsMargins(0, 0, 0, 0)
-        button_layout.setSpacing(5)  # 确保按钮之间没有间距
-        button_layout.addStretch()  # 添加弹性空间使按钮靠右
-        button_container.setFixedHeight(30)  # 设置按钮容器的固定高度
+        button_layout.setSpacing(2)  # 减小按钮间距
+        button_layout.addStretch()
+        button_container.setFixedHeight(25)  # 设置容器高度为15
         button_container.setStyleSheet("""
             QWidget {
                 background: transparent;
                 border: none;
-                border-radius: 0px;
-                margin-top: 0px;
+                margin: 0px;
             }
         """)
 
         wrap_button = QPushButton()
         wrap_button.setIcon(QIcon.fromTheme("format-justify-fill"))
-        wrap_button.setFixedSize(30, 30)
-        wrap_button.setIconSize(QSize(20, 20))
+        wrap_button.setFixedSize(20, 20)  # 调整按钮大小
+        wrap_button.setIconSize(QSize(20, 20))  # 调整图标大小
         wrap_button.setCheckable(True)
         wrap_button.clicked.connect(self.toggle_word_wrap)
 
-        # 创建复制和清空按钮
         copy_button = QPushButton()
         copy_button.setIcon(QIcon.fromTheme("edit-copy"))
-        copy_button.setFixedSize(30, 30)
-        copy_button.setIconSize(QSize(20, 20))  # 设置图标尺寸
+        copy_button.setFixedSize(20, 20)  # 调整按钮大小
+        copy_button.setIconSize(QSize(20, 20))  # 调整图标大小
         copy_button.clicked.connect(self.copy_text)
 
         clear_button = QPushButton()
         clear_button.setIcon(QIcon.fromTheme("edit-clear"))
-        clear_button.setFixedSize(30, 30)
-        clear_button.setIconSize(QSize(20, 20))  # 设置图标尺寸
+        clear_button.setFixedSize(20, 20)  # 调整按钮大小
+        clear_button.setIconSize(QSize(20, 20))  # 调整图标大小
         clear_button.clicked.connect(lambda: self.result_display.clear())
 
+        # 设置按钮样式
         # 设置按钮样式
         button_style = """
             QPushButton {
                 background: transparent;
                 border: none;
-                border-radius: 5px;
-                margin: 0px 0px;
+                border-radius: 2px;
+                padding: 2px;
+                margin: 5px;
+                min-width: 15px;
+                min-height: 15px;
+                max-width: 15px;
+                max-height: 15px;
             }
             QPushButton:hover {
                 background: rgba(255, 255, 255, 30);
             }
+            QPushButton:pressed {
+                background: rgba(255, 255, 255, 50);
+            }
         """
+
+        wrap_button.setStyleSheet(button_style)
         copy_button.setStyleSheet(button_style)
         clear_button.setStyleSheet(button_style)
 
