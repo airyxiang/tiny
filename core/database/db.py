@@ -23,11 +23,11 @@ class DB:
             os.makedirs(instance_dir)
 
         # 设置数据库路径
-        self.db_path = os.path.join(instance_dir, 'command.db')
+        self.db_path = os.path.join(instance_dir, 'devbox.db')
 
         # 如果数据库不存在，且应用是打包状态，从资源目录复制初始数据库
         # if not os.path.exists(self.db_path) and getattr(sys, 'frozen', False):
-        #     resource_db = os.path.join(os.path.dirname(sys.executable), '..', 'Resources', 'command.db')
+        #     resource_db = os.path.join(os.path.dirname(sys.executable), '..', 'Resources', 'devbox.db')
         #     if os.path.exists(resource_db):
         #         import shutil
         #         shutil.copy2(resource_db, self.db_path)

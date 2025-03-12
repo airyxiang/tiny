@@ -1,7 +1,8 @@
 import base64
 
+import keyboard
 from PyQt6.QtCore import Qt, QSize
-from PyQt6.QtGui import QPixmap, QAction
+from PyQt6.QtGui import QPixmap, QAction, QShortcut, QKeySequence
 from PyQt6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QApplication, QLineEdit, QHBoxLayout, QLabel, \
     QScrollArea, QListWidget, QGridLayout, QFrame, QListWidgetItem, QInputDialog, QMenu
 
@@ -26,15 +27,36 @@ class ClipboardGUI(QMainWindow):
         self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True)
 
         # 修改窗口标志，移除默认的置顶标志
-        self.setWindowFlags(
-            Qt.WindowType.Window |
-            Qt.WindowType.FramelessWindowHint |
-            Qt.WindowType.Tool
-        )
+        # self.setWindowFlags(
+        #     Qt.WindowType.Window |
+        #     Qt.WindowType.FramelessWindowHint |
+        #     Qt.WindowType.Tool
+        # )
 
         # 确保剪贴板监听器始终运行
         QApplication.instance().clipboard().dataChanged.connect(self.clipboard_manager._on_clipboard_change)
         self.update_list()
+
+        # 添加本地快捷键 Command+W 响应最小化
+        self.shortcut_minimize = QShortcut(QKeySequence("Ctrl+W"), self)
+        self.shortcut_minimize.activated.connect(self.showMinimized)
+
+        # 设置全局热键
+        self.setup_global_hotkey()
+
+    def setup_global_hotkey(self):
+        """设置全局热键"""
+        try:
+            # 注册全局热键 Control+Option+Command+I
+            keyboard.add_hotkey('ctrl+alt+cmd+i', self.show_and_activate)
+        except Exception as e:
+            print(f"设置全局热键失败: {e}")
+
+    def show_and_activate(self):
+        """显示并激活窗口"""
+        self.show()
+        self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized | Qt.WindowState.WindowActive)
+        self.activateWindow()
 
     def toggle_window_top(self):
         self.is_top = not self.is_top  # 切换状态

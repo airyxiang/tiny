@@ -4,14 +4,14 @@ import os
 APP = ['main.py']
 # Include the database file if it exists
 DATA_FILES = []
-if os.path.exists('command.db'):
-    DATA_FILES.append(('', ['command.db']))
+if os.path.exists('devbox.db'):
+    DATA_FILES.append(('', ['devbox.db']))
 
 OPTIONS = {
     'argv_emulation': False,
     'packages': [
         'PyQt6', 
-        'keyboard', 
+        'keyboard',
         'pyotp',
     ],
     'includes': [
