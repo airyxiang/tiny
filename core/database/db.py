@@ -26,11 +26,11 @@ class DB:
         self.db_path = os.path.join(instance_dir, 'command.db')
 
         # 如果数据库不存在，且应用是打包状态，从资源目录复制初始数据库
-        if not os.path.exists(self.db_path) and getattr(sys, 'frozen', False):
-            resource_db = os.path.join(os.path.dirname(sys.executable), '..', 'Resources', 'command.db')
-            if os.path.exists(resource_db):
-                import shutil
-                shutil.copy2(resource_db, self.db_path)
+        # if not os.path.exists(self.db_path) and getattr(sys, 'frozen', False):
+        #     resource_db = os.path.join(os.path.dirname(sys.executable), '..', 'Resources', 'command.db')
+        #     if os.path.exists(resource_db):
+        #         import shutil
+        #         shutil.copy2(resource_db, self.db_path)
 
         self._init_db()
 

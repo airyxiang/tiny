@@ -3,4 +3,4 @@
 /.eggs/
 /nohup.out
 /instance/
-core/database/__pycache__/
+*/__pycache__/
