@@ -2,3 +2,5 @@
 /build/
 /.eggs/
 /nohup.out
+/instance/
+core/database/__pycache__/

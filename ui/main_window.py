@@ -41,7 +41,7 @@ class ClipboardGUI(QMainWindow):
         if self.is_top:
             self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowStaysOnTopHint)
             self.title_bar.pin_button.setStyleSheet(TITLE_BAR_STYLE)
-        else:
+        else: 
             self.setWindowFlags(self.windowFlags() & ~Qt.WindowType.WindowStaysOnTopHint)
             self.title_bar.pin_button.setStyleSheet(TITLE_BAR_STYLE)
         self.show()  # 重新显示窗口

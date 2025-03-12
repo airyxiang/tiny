@@ -1,3 +1,5 @@
-source /Users/lanyu/command/venv/bin/activate
-export PYTHONPATH="/Users/lanyu/command:$PYTHONPATH"
-nohup python3 main.py &
+#!/bin/bash
+DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+source "$DIR/venv/bin/activate"
+export PYTHONPATH="$DIR:$PYTHONPATH"
+python3 "$DIR/main.py"

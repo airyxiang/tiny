@@ -1,3 +1,5 @@
 keyboard>=0.13.5
 PyQt6==6.4.0
 pyotp==2.8.0
+jaraco.text
+setuptools>=65.0.0

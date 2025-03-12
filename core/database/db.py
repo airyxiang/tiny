@@ -1,13 +1,37 @@
 import json
+import os
 import sqlite3
+import sys
 from datetime import datetime
 
-from core.database.models import TwoFactorSecret, ClipboardItem
+from core.database.models import ClipboardItem, TwoFactorSecret
 
 
 class DB:
-    def __init__(self, db_path="instance/command.db"):
-        self.db_path = db_path
+    def __init__(self):
+        # 确定应用根目录
+        if getattr(sys, 'frozen', False):
+            # 打包应用的情况
+            app_root = os.path.dirname(os.path.dirname(os.path.dirname(sys.executable)))
+        else:
+            # 开发环境的情况
+            app_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+        # 创建 instance 目录（与工程目录同级）
+        instance_dir = os.path.join(os.path.dirname(app_root), 'instance')
+        if not os.path.exists(instance_dir):
+            os.makedirs(instance_dir)
+
+        # 设置数据库路径
+        self.db_path = os.path.join(instance_dir, 'command.db')
+
+        # 如果数据库不存在，且应用是打包状态，从资源目录复制初始数据库
+        if not os.path.exists(self.db_path) and getattr(sys, 'frozen', False):
+            resource_db = os.path.join(os.path.dirname(sys.executable), '..', 'Resources', 'command.db')
+            if os.path.exists(resource_db):
+                import shutil
+                shutil.copy2(resource_db, self.db_path)
+
         self._init_db()
 
     def _init_db(self):
