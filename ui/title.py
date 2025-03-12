@@ -17,12 +17,19 @@ class CustomTitleBar(QWidget):
         self.title = QLabel("DevBox")
         self.title.setStyleSheet("color: white;")
 
-        # 添加透明度滑块
+        # 添加透明度滑块和数值显示
         self.opacity_slider = QSlider(Qt.Orientation.Horizontal)
         self.opacity_slider.setRange(20, 100)  # 设置范围为20%-100%
-        self.opacity_slider.setValue(80)  # 默认值为100%
+        self.opacity_slider.setValue(80)  # 默认值为80%
         self.opacity_slider.setFixedWidth(200)  # 设置滑块宽度
         self.opacity_slider.setStyleSheet(ADJUST_STYLE)
+        
+        # 添加透明度数值显示标签
+        self.opacity_value = QLabel("80%")
+        self.opacity_value.setStyleSheet("color: white; min-width: 40px;")
+        
+        # 连接滑块值变化信号到更新标签函数
+        self.opacity_slider.valueChanged.connect(self.update_opacity_value)
 
         # 控制按钮
         self.pin_button = QPushButton("📌")
@@ -48,6 +55,7 @@ class CustomTitleBar(QWidget):
         layout.addWidget(self.title)
         layout.addStretch()
         layout.addWidget(self.opacity_slider)  # 添加透明度滑块
+        layout.addWidget(self.opacity_value)   # 添加透明度数值显示
         # layout.addWidget(self.mfa_label)
         layout.addWidget(self.pin_button)
         layout.addWidget(self.min_button)
@@ -57,9 +65,7 @@ class CustomTitleBar(QWidget):
         self.min_button.clicked.connect(self.parent().showMinimized)
         self.close_button.clicked.connect(self.parent().close)
         self.pin_button.clicked.connect(self.parent().toggle_window_top)  # 连接置顶功能
-
-    # def adjust_opacity(self, value):
-    #     """调整窗口透明度"""
-    #
-    #     if self.parent():
-    #         self.parent().setOpacity(opacity)
+    
+    def update_opacity_value(self, value):
+        """更新透明度数值显示"""
+        self.opacity_value.setText(f"{value}%")
