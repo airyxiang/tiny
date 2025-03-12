@@ -54,6 +54,7 @@ def main():
     clipboard_manager = ClipboardManager()
     window = ClipboardGUI(clipboard_manager)
     # window.setOpacity(1)
+    window.toggle_window_top()
 
     # clipboard_manager._on_clipboard_change()
 
