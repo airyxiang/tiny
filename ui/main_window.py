@@ -1,7 +1,7 @@
 import base64
 
 from PyQt6.QtCore import Qt, QSize
-from PyQt6.QtGui import QPixmap, QAction, QIcon
+from PyQt6.QtGui import QPixmap, QAction
 from PyQt6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QApplication, QLineEdit, QHBoxLayout, QLabel, \
     QScrollArea, QListWidget, QGridLayout, QFrame, QListWidgetItem, QInputDialog, QMenu
 
@@ -41,7 +41,7 @@ class ClipboardGUI(QMainWindow):
         if self.is_top:
             self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowStaysOnTopHint)
             self.title_bar.pin_button.setStyleSheet(TITLE_BAR_STYLE)
-        else: 
+        else:
             self.setWindowFlags(self.windowFlags() & ~Qt.WindowType.WindowStaysOnTopHint)
             self.title_bar.pin_button.setStyleSheet(TITLE_BAR_STYLE)
         self.show()  # 重新显示窗口
@@ -171,7 +171,8 @@ class ClipboardGUI(QMainWindow):
         self.old_pos = None
 
     def setOpacity(self, opacity):
-        self.setWindowOpacity(opacity)
+        value = opacity / 100.0
+        self.setWindowOpacity(value)
 
     def update_list(self):
         self.list_widget.clear()

@@ -228,3 +228,21 @@ SMALL_BUTTON_STYLE = """
         background: rgba(255, 255, 255, 50);
     }
 """
+
+ADJUST_STYLE = """
+    QSlider {
+        background: transparent;
+        height: 20px;
+    }
+    QSlider::groove:horizontal {
+        background: rgba(255, 255, 255, 50);
+        height: 4px;
+        border-radius: 2px;
+    }
+    QSlider::handle:horizontal {
+        background: white;
+        width: 10px;
+        margin: -3px 0;
+        border-radius: 5px;
+    }
+"""
