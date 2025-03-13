@@ -75,7 +75,7 @@ class DB:
         with sqlite3.connect(self.db_path) as conn:
             cursor = conn.execute("""
                 SELECT * FROM clipboard_items 
-                ORDER BY timestamp DESC
+                ORDER BY CASE WHEN pinned = 1 THEN 0 ELSE 1 END, timestamp DESC
             """)
             items = []
             for row in cursor.fetchall():

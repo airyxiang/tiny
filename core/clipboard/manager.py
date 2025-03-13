@@ -1,5 +1,6 @@
 import platform
 import time
+from datetime import datetime
 
 from PyQt6.QtCore import QBuffer, QObject, pyqtSignal, QTimer
 from PyQt6.QtWidgets import QApplication, QMessageBox
@@ -154,6 +155,13 @@ class ClipboardManager(QObject):
                 for existing in self.items:
                     if (existing.content == item.content and
                             existing.content_type == item.content_type):
+                        # 更新时间戳
+                        existing.timestamp = datetime.now()
+                        self._update_in_db(existing)
+                        # 移动到列表顶部
+                        self.items.remove(existing)
+                        self.items.insert(0, existing)
+                        self.content_changed.emit(existing)
                         return
             except Exception as e:
                 print(f"检查重复项出错: {str(e)}")
