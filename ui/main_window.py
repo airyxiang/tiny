@@ -6,6 +6,7 @@ from PyQt6.QtGui import QPixmap, QAction, QShortcut, QKeySequence, QIcon
 from PyQt6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QApplication, QLineEdit, QHBoxLayout, QLabel, \
     QScrollArea, QListWidget, QGridLayout, QFrame, QListWidgetItem, QInputDialog, QMenu
 
+from configuration.hotkey import MIN, SHOW
 from .calculator import CalculatorWidget
 from .list_widgets import DraggableListWidget
 from .styles import TITLE_BAR_STYLE, SEARCH_STYLE, PAST_STYLE, SCROLL_STYLE, MFA_STYLE, BACKGROUND_STYLE, \
@@ -26,19 +27,12 @@ class ClipboardGUI(QMainWindow):
         self.setAttribute(Qt.WidgetAttribute.WA_QuitOnClose, False)
         self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True)
 
-        # 修改窗口标志，移除默认的置顶标志
-        # self.setWindowFlags(
-        #     Qt.WindowType.Window |
-        #     Qt.WindowType.FramelessWindowHint |
-        #     Qt.WindowType.Tool
-        # )
-
         # 确保剪贴板监听器始终运行
         QApplication.instance().clipboard().dataChanged.connect(self.clipboard_manager._on_clipboard_change)
         self.update_list()
 
         # 添加本地快捷键 Command+W 响应最小化
-        self.shortcut_minimize = QShortcut(QKeySequence("Ctrl+W"), self)
+        self.shortcut_minimize = QShortcut(QKeySequence(MIN), self)
         self.shortcut_minimize.activated.connect(self.showMinimized)
 
         # 设置全局热键
@@ -48,7 +42,7 @@ class ClipboardGUI(QMainWindow):
         """设置全局热键"""
         try:
             # 注册全局热键 Control+Option+Command+I
-            keyboard.add_hotkey('ctrl+alt+cmd+i', self.show_and_activate)
+            keyboard.add_hotkey(SHOW, self.show_and_activate)
         except Exception as e:
             print(f"设置全局热键失败: {e}")
 
@@ -202,23 +196,42 @@ class ClipboardGUI(QMainWindow):
             list_item = QListWidgetItem()
             if item.content_type == "text":
                 list_item.setText(item.content[:100] + "..." if len(item.content) > 100 else item.content)
-            else:  # image
+            elif item.content_type == "image":
                 try:
                     img_data = base64.b64decode(item.content)
                     pixmap = QPixmap()
                     pixmap.loadFromData(img_data)
-                    
-                    # 创建图标 - 修复点
-                    icon = QIcon(pixmap.scaled(QSize(50, 50), Qt.AspectRatioMode.KeepAspectRatio))
+
+                    # 创建图标
+                    icon = QIcon(pixmap.scaled(QSize(100, 100), Qt.AspectRatioMode.KeepAspectRatio))
                     list_item.setIcon(icon)
                     list_item.setText("[图片]")
                 except Exception as e:
                     print(f"显示图片时出错: {str(e)}")
                     list_item.setText("[图片加载失败]")
-    
+            elif item.content_type == "url":
+                # 处理URL类型
+                list_item.setText("[URL] " + (item.content[:80] + "..." if len(item.content) > 80 else item.content))
+                # 可以设置一个URL图标
+                list_item.setIcon(QIcon.fromTheme("text-html"))
+            elif item.content_type == "file-promise":
+                # 处理文件引用
+                list_item.setText(
+                    "[文件] " + (item.content.split('/')[-1] if '/' in item.content else item.content[:80]))
+                # 可以设置一个文件图标
+                list_item.setIcon(QIcon.fromTheme("text-x-generic"))
+            elif item.content_type == "binary":
+                # 处理二进制数据
+                list_item.setText("[二进制数据]")
+                # 可以设置一个二进制图标
+                list_item.setIcon(QIcon.fromTheme("application-octet-stream"))
+            else:
+                # 处理其他未知类型
+                list_item.setText(f"[{item.content_type}] 未知类型")
+
             if item.pinned:
                 list_item.setBackground(Qt.GlobalColor.yellow)
-    
+
             list_item.setData(Qt.ItemDataRole.UserRole, item.id)
             self.list_widget.addItem(list_item)
 
@@ -230,27 +243,28 @@ class ClipboardGUI(QMainWindow):
             list_item = QListWidgetItem()
             if item.content_type == "text":
                 list_item.setText(item.content[:100] + "..." if len(item.content) > 100 else item.content)
-            else:  # image
-                # 修复截图处理部分
+            elif item.content_type == "image":
                 try:
-                    if item.content_type == "image":
-                        import base64
-                        from PyQt6.QtCore import QByteArray, QSize, Qt
-                        from PyQt6.QtGui import QPixmap, QIcon
-                        
-                        # 解码图片数据
-                        image_data = base64.b64decode(item.content)
-                        pixmap = QPixmap()
-                        pixmap.loadFromData(QByteArray(image_data))
-                        
-                        # 创建图标 - 这里是修复点
-                        icon = QIcon(pixmap)
-                        list_item.setIcon(icon)  # 使用QIcon而不是QPixmap
-                        
+                    image_data = base64.b64decode(item.content)
+                    pixmap = QPixmap()
+                    pixmap.loadFromData(image_data)
+
+                    icon = QIcon(pixmap)
+                    list_item.setIcon(icon)
+                    list_item.setText("[图片]")
                 except Exception as e:
                     print(f"显示图片时出错: {str(e)}")
-                    # 设置一个默认图标
-                    list_item.setText("[图片内容]")
+                    list_item.setText("[图片加载失败]")
+            elif item.content_type == "url":
+                list_item.setText("[URL] " + (item.content[:80] + "..." if len(item.content) > 80 else item.content))
+            elif item.content_type == "file-promise":
+                list_item.setText(
+                    "[文件] " + (item.content.split('/')[-1] if '/' in item.content else item.content[:80]))
+            elif item.content_type == "binary":
+                list_item.setText("[二进制数据]")
+            else:
+                list_item.setText(f"[{item.content_type}] 未知类型")
+
             if item.pinned:
                 list_item.setBackground(Qt.GlobalColor.yellow)
 
@@ -284,11 +298,21 @@ class ClipboardGUI(QMainWindow):
                 clipboard = QApplication.clipboard()
                 if item.content_type == "text":
                     clipboard.setText(item.content)
-                else:  # image
-                    img_data = base64.b64decode(item.content)
-                    pixmap = QPixmap()
-                    pixmap.loadFromData(img_data)
-                    clipboard.setPixmap(pixmap)
+                elif item.content_type == "image":
+                    try:
+                        img_data = base64.b64decode(item.content)
+                        pixmap = QPixmap()
+                        pixmap.loadFromData(img_data)
+                        clipboard.setPixmap(pixmap)
+                    except Exception as e:
+                        print(f"复制图片时出错: {str(e)}")
+                elif item.content_type == "url":
+                    clipboard.setText(item.content)
+                elif item.content_type == "file-promise":
+                    clipboard.setText(item.content)
+                elif item.content_type == "binary":
+                    # 二进制数据可能无法直接复制
+                    print("无法复制二进制数据")
                 break
 
     def pin_item(self, item_id):
@@ -331,27 +355,27 @@ class ClipboardGUI(QMainWindow):
     def update_mfa_codes(self):
         """更新 MFA 验证码显示"""
         from core.mfa import MFAService
-        
+
         codes = MFAService.get_all_codes()
-        
+
         # 获取现有的 MFA 显示项
         existing_names = set(self.mfa_displays.keys())
         new_names = set(code.name for code in codes)
-        
+
         # 需要删除的项
         to_remove = existing_names - new_names
         # 需要添加的项
         to_add = new_names - existing_names
         # 需要更新的项
         to_update = existing_names.intersection(new_names)
-        
+
         # 获取布局
         layout = self.mfa_list.layout()
         if not layout:
             # 如果没有布局，创建一个新的
             layout = QGridLayout()
             self.mfa_list.setLayout(layout)
-        
+
         # 删除不再需要的项
         for name in to_remove:
             if name in self.mfa_displays:
@@ -366,14 +390,14 @@ class ClipboardGUI(QMainWindow):
                 # 从字典中移除
                 del self.mfa_displays[name]
                 del self.mfa_displays[name + "_label"]
-        
+
         # 添加新项目
         for code in codes:
             if code.name in to_add:
                 # 创建新的控件
                 name_label = QLabel(code.name)
                 name_label.setStyleSheet("color: white;")
-                
+
                 code_display = QLineEdit(code.code)
                 code_display.setReadOnly(True)
                 code_display.setStyleSheet("""
@@ -385,16 +409,16 @@ class ClipboardGUI(QMainWindow):
                     font-family: monospace;
                 """)
                 code_display.mouseDoubleClickEvent = lambda _, text=code.code: QApplication.clipboard().setText(text)
-                
+
                 # 找到一个空位置
                 row = layout.rowCount()
                 layout.addWidget(name_label, row, 0)
                 layout.addWidget(code_display, row, 1)
-                
+
                 # 保存到字典
                 self.mfa_displays[code.name] = code_display
                 self.mfa_displays[code.name + "_label"] = name_label
-            
+
             # 更新现有项目
             elif code.name in to_update:
                 self.mfa_displays[code.name].setText(code.code)
