@@ -125,6 +125,14 @@ class ClipboardManager(QObject):
                 try:
                     content = mime_data.text()
                     if content and content.strip():
+                        # 尝试转换科学计数法
+                        try:
+                            if 'e' in content.lower():
+                                num = float(content)
+                                content = f"{num:.10f}".rstrip('0').rstrip('.')
+                        except ValueError:
+                            pass
+                        
                         item = ClipboardItem(content=content, content_type="text")
                 except Exception as e:
                     print(f"处理文本数据出错: {str(e)}")
