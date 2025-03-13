@@ -10,8 +10,8 @@ if os.path.exists('devbox.db'):
 OPTIONS = {
     'argv_emulation': False,
     'packages': [
-        'PyQt6', 
-        'keyboard',
+        'PyQt6',
+        # 'Cocoa',  # 添加这一行
         'pyotp',
     ],
     'includes': [

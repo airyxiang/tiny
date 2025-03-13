@@ -1,12 +1,11 @@
 import base64
 
-import keyboard
 from PyQt6.QtCore import Qt, QSize
 from PyQt6.QtGui import QPixmap, QAction, QShortcut, QKeySequence, QIcon
 from PyQt6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QApplication, QLineEdit, QHBoxLayout, QLabel, \
     QScrollArea, QListWidget, QGridLayout, QFrame, QListWidgetItem, QInputDialog, QMenu
 
-from configuration.hotkey import MIN, SHOW
+from configuration.hotkey import MIN
 from .calculator import CalculatorWidget
 from .list_widgets import DraggableListWidget
 from .styles import TITLE_BAR_STYLE, SEARCH_STYLE, PAST_STYLE, SCROLL_STYLE, MFA_STYLE, BACKGROUND_STYLE, \
@@ -32,26 +31,31 @@ class ClipboardGUI(QMainWindow):
         self.update_list()
 
         # 添加本地快捷键 Command+W 响应最小化
-        self.shortcut_minimize = QShortcut(QKeySequence(MIN), self)
-        self.shortcut_minimize.activated.connect(self.showMinimized)
+        # self.shortcut_minimize = QShortcut(QKeySequence(MIN), self)
+        # self.shortcut_minimize.activated.connect(self.hideToBackground)
 
         # 设置全局热键
-        self.setup_global_hotkey()
+        # self.setup_global_hotkey()
 
-    def setup_global_hotkey(self):
-        """设置全局热键"""
-        try:
-            # 注册全局热键 Control+Option+Command+I
-            keyboard.add_hotkey(SHOW, self.show_and_activate)
-        except Exception as e:
-            print(f"设置全局热键失败: {e}")
+    # def setup_global_hotkey(self):
+    #     """设置全局热键"""
+    #     try:
+    #         # 注册全局热键 Control+Option+Command+I
+    #         keyboard.add_hotkey(SHOW, self.show_and_activate)
+    #     except Exception as e:
+    #         print(f"设置全局热键失败: {e}")
+
+    def hideToBackground(self):
+        """隐藏窗口但保持程序运行"""
+        self.setWindowState(self.windowState() | Qt.WindowState.WindowMinimized)
+        self.hide()
 
     def show_and_activate(self):
         """显示并激活窗口"""
         self.show()
         self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized | Qt.WindowState.WindowActive)
-        self.raise_()  # 将窗口提升到前面
-        self.activateWindow()  # 激活窗口
+        self.raise_()
+        self.activateWindow()
 
     def toggle_window_top(self):
         self.is_top = not self.is_top  # 切换状态
