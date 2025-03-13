@@ -50,7 +50,8 @@ class ClipboardGUI(QMainWindow):
         """显示并激活窗口"""
         self.show()
         self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized | Qt.WindowState.WindowActive)
-        self.activateWindow()
+        self.raise_()  # 将窗口提升到前面
+        self.activateWindow()  # 激活窗口
 
     def toggle_window_top(self):
         self.is_top = not self.is_top  # 切换状态
@@ -336,8 +337,8 @@ class ClipboardGUI(QMainWindow):
         self.hide()
 
     def hideEvent(self, event):
-        event.ignore()
-        self.hide()
+        # 不需要再次调用ignore和hide，这可能导致问题
+        super().hideEvent(event)
         # 确保窗口隐藏时继续监听剪贴板
         # self.clipboard_manager._on_clipboard_change()
 
