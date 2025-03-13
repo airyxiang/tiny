@@ -2,7 +2,7 @@ import base64
 
 import keyboard
 from PyQt6.QtCore import Qt, QSize
-from PyQt6.QtGui import QPixmap, QAction, QShortcut, QKeySequence
+from PyQt6.QtGui import QPixmap, QAction, QShortcut, QKeySequence, QIcon
 from PyQt6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QApplication, QLineEdit, QHBoxLayout, QLabel, \
     QScrollArea, QListWidget, QGridLayout, QFrame, QListWidgetItem, QInputDialog, QMenu
 
@@ -203,15 +203,22 @@ class ClipboardGUI(QMainWindow):
             if item.content_type == "text":
                 list_item.setText(item.content[:100] + "..." if len(item.content) > 100 else item.content)
             else:  # image
-                img_data = base64.b64decode(item.content)
-                pixmap = QPixmap()
-                pixmap.loadFromData(img_data)
-                list_item.setIcon(pixmap.scaled(QSize(50, 50), Qt.AspectRatioMode.KeepAspectRatio))
-                list_item.setText("[图片]")
-
+                try:
+                    img_data = base64.b64decode(item.content)
+                    pixmap = QPixmap()
+                    pixmap.loadFromData(img_data)
+                    
+                    # 创建图标 - 修复点
+                    icon = QIcon(pixmap.scaled(QSize(50, 50), Qt.AspectRatioMode.KeepAspectRatio))
+                    list_item.setIcon(icon)
+                    list_item.setText("[图片]")
+                except Exception as e:
+                    print(f"显示图片时出错: {str(e)}")
+                    list_item.setText("[图片加载失败]")
+    
             if item.pinned:
                 list_item.setBackground(Qt.GlobalColor.yellow)
-
+    
             list_item.setData(Qt.ItemDataRole.UserRole, item.id)
             self.list_widget.addItem(list_item)
 
@@ -224,12 +231,26 @@ class ClipboardGUI(QMainWindow):
             if item.content_type == "text":
                 list_item.setText(item.content[:100] + "..." if len(item.content) > 100 else item.content)
             else:  # image
-                img_data = base64.b64decode(item.content)
-                pixmap = QPixmap()
-                pixmap.loadFromData(img_data)
-                list_item.setIcon(pixmap.scaled(QSize(50, 50), Qt.AspectRatioMode.KeepAspectRatio))
-                list_item.setText("[图片]")
-
+                # 修复截图处理部分
+                try:
+                    if item.content_type == "image":
+                        import base64
+                        from PyQt6.QtCore import QByteArray, QSize, Qt
+                        from PyQt6.QtGui import QPixmap, QIcon
+                        
+                        # 解码图片数据
+                        image_data = base64.b64decode(item.content)
+                        pixmap = QPixmap()
+                        pixmap.loadFromData(QByteArray(image_data))
+                        
+                        # 创建图标 - 这里是修复点
+                        icon = QIcon(pixmap)
+                        list_item.setIcon(icon)  # 使用QIcon而不是QPixmap
+                        
+                except Exception as e:
+                    print(f"显示图片时出错: {str(e)}")
+                    # 设置一个默认图标
+                    list_item.setText("[图片内容]")
             if item.pinned:
                 list_item.setBackground(Qt.GlobalColor.yellow)
 
@@ -306,3 +327,74 @@ class ClipboardGUI(QMainWindow):
                 else:  # image
                     self.calculator.result_display.setPlainText("[图片内容]")
                 break
+
+    def update_mfa_codes(self):
+        """更新 MFA 验证码显示"""
+        from core.mfa import MFAService
+        
+        codes = MFAService.get_all_codes()
+        
+        # 获取现有的 MFA 显示项
+        existing_names = set(self.mfa_displays.keys())
+        new_names = set(code.name for code in codes)
+        
+        # 需要删除的项
+        to_remove = existing_names - new_names
+        # 需要添加的项
+        to_add = new_names - existing_names
+        # 需要更新的项
+        to_update = existing_names.intersection(new_names)
+        
+        # 获取布局
+        layout = self.mfa_list.layout()
+        if not layout:
+            # 如果没有布局，创建一个新的
+            layout = QGridLayout()
+            self.mfa_list.setLayout(layout)
+        
+        # 删除不再需要的项
+        for name in to_remove:
+            if name in self.mfa_displays:
+                # 从布局中移除
+                name_label = self.mfa_displays[name + "_label"]
+                code_display = self.mfa_displays[name]
+                layout.removeWidget(name_label)
+                layout.removeWidget(code_display)
+                # 删除控件
+                name_label.deleteLater()
+                code_display.deleteLater()
+                # 从字典中移除
+                del self.mfa_displays[name]
+                del self.mfa_displays[name + "_label"]
+        
+        # 添加新项目
+        for code in codes:
+            if code.name in to_add:
+                # 创建新的控件
+                name_label = QLabel(code.name)
+                name_label.setStyleSheet("color: white;")
+                
+                code_display = QLineEdit(code.code)
+                code_display.setReadOnly(True)
+                code_display.setStyleSheet("""
+                    background: rgba(0, 0, 0, 100);
+                    border: 1px solid #555;
+                    border-radius: 5px;
+                    padding: 5px;
+                    color: #00ff00;
+                    font-family: monospace;
+                """)
+                code_display.mouseDoubleClickEvent = lambda _, text=code.code: QApplication.clipboard().setText(text)
+                
+                # 找到一个空位置
+                row = layout.rowCount()
+                layout.addWidget(name_label, row, 0)
+                layout.addWidget(code_display, row, 1)
+                
+                # 保存到字典
+                self.mfa_displays[code.name] = code_display
+                self.mfa_displays[code.name + "_label"] = name_label
+            
+            # 更新现有项目
+            elif code.name in to_update:
+                self.mfa_displays[code.name].setText(code.code)

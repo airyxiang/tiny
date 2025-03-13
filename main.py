@@ -62,12 +62,13 @@ def main():
     window.setAttribute(Qt.WidgetAttribute.WA_QuitOnClose, False)
     window.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True)
 
+    # 设置定时器更新 MFA 代码
     timer = QTimer()
-    timer.timeout.connect(lambda: update_mfa_codes(window))
-    timer.start(60000)
+    timer.timeout.connect(window.update_mfa_codes)
+    timer.start(60000)  # 每分钟更新一次
 
     # 初始化显示
-    update_mfa_codes(window)
+    window.update_mfa_codes()
 
     # 创建系统托盘图标
     tray = QSystemTrayIcon()

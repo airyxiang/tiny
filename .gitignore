@@ -4,3 +4,4 @@
 /nohup.out
 /instance/
 */__pycache__/*
+dev_start.sh

@@ -1,23 +1,12 @@
 #!/bin/bash
 
-# 检查是否是打包后的应用
-if [ -d "/Applications/Command.app" ]; then
-    APP_PATH="/Applications/Command.app"
-else
-    DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-    APP_PATH="$DIR/dist/Command.app"
+APP_PATH="/Applications/DevBox.app"
+
+if [ ! -d "$APP_PATH" ]; then
+    echo "错误: 应用程序未找到"
+    echo "请将 DevBox.app 放置在 /Applications 目录下后重试"
+    exit 1
 fi
 
-if [ "$EUID" -ne 0 ]; then
-    echo "需要管理员权限运行..."
-    sudo "$0" "$@"
-    exit $?
-fi
+sudo /usr/bin/open "$APP_PATH" --args -sudo
 
-if [ -d "$APP_PATH" ]; then
-    # 如果是打包后的应用，使用sudo open命令启动
-    sudo /usr/bin/open "$APP_PATH" --args -sudo
-else
-    # 开发环境下直接运行 Python 脚本
-    python3 "$DIR/main.py"
-fi

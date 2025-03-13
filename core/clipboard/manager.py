@@ -1,8 +1,8 @@
+import platform
 import time
 
 from PyQt6.QtCore import QBuffer, QObject, pyqtSignal, QTimer
 from PyQt6.QtWidgets import QApplication, QMessageBox
-import platform
 
 from core.database import ClipboardItem, DB
 
@@ -15,87 +15,170 @@ class ClipboardManager(QObject):
         self.max_items = max_items
         self.items = []
         self.db = DB()
-        
+
         # 检查 macOS 权限
         if platform.system() == 'Darwin':
             self._check_macos_permissions()
-            
+
         self.clipboard = QApplication.clipboard()
-        
+
         # 创建定时器进行轮询
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._check_clipboard)
         self.timer.start(1000)  # 每秒检查一次
-        
+
         # 保存最后一次的内容用于比较
         self.last_text = self.clipboard.text()
         self.last_image = None
         if self.clipboard.mimeData().hasImage():
             self.last_image = self.clipboard.mimeData().imageData()
-        
+
         # 同时保持原有的信号连接
         self.clipboard.dataChanged.connect(self._on_clipboard_change)
         self._load_from_db()
 
     def _check_clipboard(self):
         """定时检查剪贴板内容变化"""
-        mime_data = self.clipboard.mimeData()
-        
-        if mime_data.hasImage():
-            current_image = mime_data.imageData()
-            if current_image != self.last_image:
-                self.last_image = current_image
-                self._on_clipboard_change()
-        elif mime_data.hasText():
-            current_text = self.clipboard.text()
-            if current_text != self.last_text:
-                self.last_text = current_text
-                self._on_clipboard_change()
+        try:
+            mime_data = self.clipboard.mimeData()
+            if not mime_data:
+                return
+
+            if mime_data.hasImage():
+                try:
+                    current_image = mime_data.imageData()
+                    if current_image and current_image != self.last_image:
+                        self.last_image = current_image
+                        self._on_clipboard_change()
+                except Exception as e:
+                    print(f"处理图片时出错: {str(e)}")
+            elif mime_data.hasText():
+                try:
+                    current_text = self.clipboard.text()
+                    if current_text and current_text != self.last_text:
+                        self.last_text = current_text
+                        self._on_clipboard_change()
+                except Exception as e:
+                    print(f"处理文本时出错: {str(e)}")
+        except Exception as e:
+            print(f"检查剪贴板出错: {str(e)}")
 
     def _on_clipboard_change(self):
-        clipboard = self.clipboard
-        mime_data = clipboard.mimeData()
-
         try:
+            clipboard = self.clipboard
+            mime_data = clipboard.mimeData()
+            if not mime_data:
+                return
+
+            # 获取所有可用的格式
+            try:
+                formats = mime_data.formats()
+            except Exception as e:
+                print(f"获取MIME格式出错: {str(e)}")
+                formats = []
+
+            item = None
+
+            # 处理图片
             if mime_data.hasImage():
-                image = mime_data.imageData()
-                buffer = QBuffer()
-                buffer.open(QBuffer.OpenModeFlag.WriteOnly)
-                image.save(buffer, "PNG")
-                content = buffer.data().toBase64().data().decode()
-                item = ClipboardItem(content=content, content_type="image")
+                try:
+                    image = mime_data.imageData()
+                    if image:
+                        buffer = QBuffer()
+                        buffer.open(QBuffer.OpenModeFlag.WriteOnly)
+                        if image.save(buffer, "PNG"):
+                            content = buffer.data().toBase64().data().decode()
+                            item = ClipboardItem(content=content, content_type="image")
+                        buffer.close()
+                except Exception as e:
+                    print(f"处理图片数据出错: {str(e)}")
+
+            # 处理文件或目录链接
+            elif mime_data.hasUrls():
+                try:
+                    urls = mime_data.urls()
+                    if urls:
+                        valid_urls = [url.toString() for url in urls if url.isValid()]
+                        if valid_urls:
+                            content = "\n".join(valid_urls)
+                            item = ClipboardItem(content=content, content_type="url")
+                except Exception as e:
+                    print(f"处理URL数据出错: {str(e)}")
+
+            # 处理 macOS 特有的文件引用
+            elif "com.apple.pasteboard.promised-file-url" in formats:
+                try:
+                    promised_urls = mime_data.data("com.apple.pasteboard.promised-file-url")
+                    if promised_urls:
+                        try:
+                            content = promised_urls.data().decode('utf-8', errors='ignore')
+                            if content:
+                                item = ClipboardItem(content=content, content_type="file-promise")
+                        except Exception as e:
+                            print(f"处理文件引用出错: {str(e)}")
+                except Exception as e:
+                    print(f"获取文件引用数据出错: {str(e)}")
+
+            # 处理文本
             elif mime_data.hasText():
-                content = mime_data.text()
-                # 忽略空内容
-                if not content.strip():
-                    return
-                item = ClipboardItem(content=content, content_type="text")
+                try:
+                    content = mime_data.text()
+                    if content and content.strip():
+                        item = ClipboardItem(content=content, content_type="text")
+                except Exception as e:
+                    print(f"处理文本数据出错: {str(e)}")
+
+            # 处理其他 MIME 类型
             else:
+                for format in formats:
+                    if format not in ["text/plain", "image/png"]:
+                        try:
+                            data = mime_data.data(format)
+                            if data and len(data) < 1024 * 1024:  # 限制大小为1MB
+                                content = {
+                                    "mime_type": format,
+                                    "data": "binary_data"  # 不存储实际二进制数据，只记录类型
+                                }
+                                item = ClipboardItem(content=str(content), content_type="binary")
+                                break
+                        except Exception as e:
+                            print(f"处理MIME类型 {format} 出错: {str(e)}")
+                            continue
+
+            # 如果没有成功创建项目，直接返回
+            if not item:
                 return
 
             # 检查重复
-            for existing in self.items:
-                if (existing.content == item.content and
-                        existing.content_type == item.content_type):
-                    return
+            try:
+                for existing in self.items:
+                    if (existing.content == item.content and
+                            existing.content_type == item.content_type):
+                        return
+            except Exception as e:
+                print(f"检查重复项出错: {str(e)}")
 
-            # 生成唯一ID
-            item.id = int(time.time() * 1000)
-            self.items.insert(0, item)
+            # 生成唯一ID并保存
+            try:
+                item.id = int(time.time() * 1000)
+                self.items.insert(0, item)
 
-            # 保持最大数量限制
-            while len(self.items) > self.max_items:
-                last_item = self.items.pop()
-                if not last_item.pinned:
-                    self._remove_from_db(last_item.id)
+                # 保持最大数量限制
+                while len(self.items) > self.max_items:
+                    last_item = self.items.pop()
+                    if not last_item.pinned:
+                        self._remove_from_db(last_item.id)
 
-            # 保存到数据库
-            self._save_to_db(item)
-            # 发送变更信号
-            self.content_changed.emit(item)
+                # 保存到数据库
+                self._save_to_db(item)
+                # 发送变更信号
+                self.content_changed.emit(item)
+
+            except Exception as e:
+                print(f"保存失败: {str(e)}")
 
         except Exception as e:
-            print(f"剪贴板内容处理错误: {str(e)}")
+            print(f"剪贴板访问出错: {str(e)}")
 
     def _load_from_db(self):
         """从数据库加载所有剪贴板内容"""

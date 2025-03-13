@@ -34,10 +34,10 @@ OPTIONS = {
     'optimize': 2,
     # 'iconfile': 'icon.icns',  # 如果有图标文件的话
     'plist': {
-        'CFBundleName': 'Command',
-        'CFBundleDisplayName': 'Command',
+        'CFBundleName': 'DevBox',
+        'CFBundleDisplayName': 'DevBox',
         'CFBundleGetInfoString': "Command Clipboard Manager",
-        'CFBundleIdentifier': "com.lanyu.command",
+        'CFBundleIdentifier': "com.airyxiang",
         'CFBundleVersion': "1.0.0",
         'CFBundleShortVersionString': "1.0.0",
         'NSHighResolutionCapable': True,
