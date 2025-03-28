@@ -1,7 +1,7 @@
 #!/bin/bash
 
 if [ -z "$1" ]; then
-    echo "用法：$0 <正则表达式>"
+    echo "Usage：$0 <Regular expression>"
     exit 1
 fi
 

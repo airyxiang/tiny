@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from PyQt6.QtCore import QSize
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLineEdit, QLabel, QGridLayout, QApplication, \
@@ -118,11 +120,13 @@ class CalculatorWidget(QWidget):
         date_container = QWidget()
         date_layout = QHBoxLayout(date_container)
 
+        now = datetime.now()
+
         # 时间戳显示
         timestamp_container = QWidget()
         timestamp_layout = QVBoxLayout(timestamp_container)
         timestamp_label = QLabel("Timestamp")
-        # timestamp_label.setStyleSheet("color: white;")
+        timestamp_label.setStyleSheet("background-color: transparent;")
         self.timestamp_display = QLineEdit()
         self.timestamp_display.setReadOnly(True)
         self.timestamp_display.setPlaceholderText("Unix timestamp")
@@ -133,7 +137,7 @@ class CalculatorWidget(QWidget):
         utc_container = QWidget()
         utc_layout = QVBoxLayout(utc_container)
         utc_label = QLabel("UTC Time")
-        # utc_label.setStyleSheet("color: white;")
+        utc_label.setStyleSheet("background-color: transparent;")
         self.utc_display = QLineEdit()
         self.utc_display.setReadOnly(True)
         self.utc_display.setPlaceholderText("YYYY-MM-DD HH:MM:SS")
@@ -197,7 +201,7 @@ class CalculatorWidget(QWidget):
 
         # 尝试解析日期字符串
         try:
-            from datetime import datetime
+            from datetime import datetime, timezone
             import time
 
             # 尝试多种常见日期格式
@@ -211,7 +215,7 @@ class CalculatorWidget(QWidget):
             for fmt in formats:
                 try:
                     dt = datetime.strptime(text.strip(), fmt)
-                    timestamp = dt.timestamp()
+                    timestamp = dt.replace(tzinfo=timezone.utc).timestamp()
                     self.update_time_displays(timestamp)
                     return
                 except ValueError:
@@ -220,13 +224,13 @@ class CalculatorWidget(QWidget):
             pass
 
     def update_time_displays(self, timestamp):
-        from datetime import datetime
+        from datetime import datetime, timezone
 
         # 更新时间戳显示
         self.timestamp_display.setText(str(int(timestamp)))
 
         # 更新UTC时间显示
-        dt = datetime.fromtimestamp(timestamp)
+        dt = datetime.fromtimestamp(timestamp, timezone.utc)
         self.utc_display.setText(dt.strftime("%Y-%m-%d %H:%M:%S"))
 
     def update_base_displays(self, num):

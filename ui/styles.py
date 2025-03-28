@@ -246,3 +246,12 @@ ADJUST_STYLE = """
         border-radius: 5px;
     }
 """
+
+CODE_DISPLAY = """
+    background: rgba(0, 0, 0, 100);
+    border: 1px solid #555;
+    border-radius: 5px;
+    padding: 5px;
+    color: #00ff00;
+    font-family: monospace;
+"""

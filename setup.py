@@ -32,7 +32,7 @@ OPTIONS = {
     ],
     'strip': True,
     'optimize': 2,
-    # 'iconfile': 'icon.icns',  # 如果有图标文件的话
+    'iconfile': 'logo.png',
     'plist': {
         'CFBundleName': 'DevBox',
         'CFBundleDisplayName': 'DevBox',
