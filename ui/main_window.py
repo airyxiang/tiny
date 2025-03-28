@@ -1,15 +1,14 @@
 import base64
 
 from PyQt6.QtCore import Qt, QSize
-from PyQt6.QtGui import QPixmap, QAction, QShortcut, QKeySequence, QIcon
+from PyQt6.QtGui import QPixmap, QAction, QIcon, QKeySequence, QShortcut
 from PyQt6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QApplication, QLineEdit, QHBoxLayout, QLabel, \
     QScrollArea, QListWidget, QGridLayout, QFrame, QListWidgetItem, QInputDialog, QMenu
 
-from configuration.hotkey import MIN
 from .calculator import CalculatorWidget
 from .list_widgets import DraggableListWidget
 from .styles import TITLE_BAR_STYLE, SEARCH_STYLE, PAST_STYLE, SCROLL_STYLE, MFA_STYLE, BACKGROUND_STYLE, \
-    BACKGROUND_FRAME_STYLE, CALCULATOR_STYLE
+    BACKGROUND_FRAME_STYLE, CALCULATOR_STYLE, CODE_DISPLAY
 from .title import CustomTitleBar
 
 
@@ -22,6 +21,13 @@ class ClipboardGUI(QMainWindow):
         self.old_pos = None
         self.is_top = False  # 初始化为非置顶状态
 
+        # 修改窗口标志，添加可调整大小的标志
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint |
+            Qt.WindowType.WindowMaximizeButtonHint |
+            Qt.WindowType.WindowMinimizeButtonHint
+        )
+
         # 设置窗口属性，允许在失去焦点时继续运行
         self.setAttribute(Qt.WidgetAttribute.WA_QuitOnClose, False)
         self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True)
@@ -30,9 +36,14 @@ class ClipboardGUI(QMainWindow):
         QApplication.instance().clipboard().dataChanged.connect(self.clipboard_manager._on_clipboard_change)
         self.update_list()
 
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowMaximizeButtonHint)
+
         # 添加本地快捷键 Command+W 响应最小化
         # self.shortcut_minimize = QShortcut(QKeySequence(MIN), self)
         # self.shortcut_minimize.activated.connect(self.hideToBackground)
+
+        self.shortcut_search = QShortcut(QKeySequence("Ctrl+F"), self)
+        self.shortcut_search.activated.connect(self.focus_search)
 
         # 设置全局热键
         # self.setup_global_hotkey()
@@ -44,6 +55,21 @@ class ClipboardGUI(QMainWindow):
     #         keyboard.add_hotkey(SHOW, self.show_and_activate)
     #     except Exception as e:
     #         print(f"设置全局热键失败: {e}")
+
+    def focus_search(self):
+        """将焦点设置到搜索框"""
+        self.search_input.setFocus()
+        self.search_input.selectAll()
+
+    def showEvent(self, event):
+        """窗口显示时触发"""
+        super().showEvent(event)
+        self.focus_search()
+
+    def focusInEvent(self, event):
+        """窗口获得焦点时触发"""
+        super().focusInEvent(event)
+        self.focus_search()
 
     def hideToBackground(self):
         """隐藏窗口但保持程序运行"""
@@ -165,7 +191,7 @@ class ClipboardGUI(QMainWindow):
         main_layout.addWidget(background)
 
         # 设置窗口大小和位置
-        self.setFixedSize(1200, 800)
+        self.resize(1200, 800)
         screen = self.screen().geometry()
         x = (screen.width() - self.width()) // 2
         y = (screen.height() - self.height()) // 2
@@ -360,70 +386,56 @@ class ClipboardGUI(QMainWindow):
     def update_mfa_codes(self):
         """更新 MFA 验证码显示"""
         from core.mfa import MFAService
-
         codes = MFAService.get_all_codes()
 
-        # 获取现有的 MFA 显示项
-        existing_names = set(self.mfa_displays.keys())
-        new_names = set(code.name for code in codes)
+        # 清理旧的布局和部件
+        if self.mfa_list.layout():
+            QWidget().setLayout(self.mfa_list.layout())
 
-        # 需要删除的项
-        to_remove = existing_names - new_names
-        # 需要添加的项
-        to_add = new_names - existing_names
-        # 需要更新的项
-        to_update = existing_names.intersection(new_names)
+        # 创建新布局
+        layout = QGridLayout()
+        self.mfa_list.setLayout(layout)
+        self.mfa_displays.clear()
 
-        # 获取布局
-        layout = self.mfa_list.layout()
-        if not layout:
-            # 如果没有布局，创建一个新的
-            layout = QGridLayout()
-            self.mfa_list.setLayout(layout)
+        # 添加新的 MFA 显示项
+        for i, code in enumerate(codes):
+            name_label = QLabel(code.name)
+            name_label.setStyleSheet("color: white;")
 
-        # 删除不再需要的项
-        for name in to_remove:
-            if name in self.mfa_displays:
-                # 从布局中移除
-                name_label = self.mfa_displays[name + "_label"]
-                code_display = self.mfa_displays[name]
-                layout.removeWidget(name_label)
-                layout.removeWidget(code_display)
-                # 删除控件
-                name_label.deleteLater()
-                code_display.deleteLater()
-                # 从字典中移除
-                del self.mfa_displays[name]
-                del self.mfa_displays[name + "_label"]
+            code_display = QLineEdit(code.code)
+            code_display.setReadOnly(True)
+            code_display.setStyleSheet(CODE_DISPLAY)
+            code_display.mouseDoubleClickEvent = lambda _, text=code.code: QApplication.clipboard().setText(text)
 
-        # 添加新项目
-        for code in codes:
-            if code.name in to_add:
-                # 创建新的控件
-                name_label = QLabel(code.name)
-                name_label.setStyleSheet("color: white;")
+            layout.addWidget(name_label, i, 0)
+            layout.addWidget(code_display, i, 1)
 
-                code_display = QLineEdit(code.code)
-                code_display.setReadOnly(True)
-                code_display.setStyleSheet("""
-                    background: rgba(0, 0, 0, 100);
-                    border: 1px solid #555;
-                    border-radius: 5px;
-                    padding: 5px;
-                    color: #00ff00;
-                    font-family: monospace;
-                """)
-                code_display.mouseDoubleClickEvent = lambda _, text=code.code: QApplication.clipboard().setText(text)
+            self.mfa_displays[code.name] = code_display
+            self.mfa_displays[code.name + "_label"] = name_label
 
-                # 找到一个空位置
-                row = layout.rowCount()
-                layout.addWidget(name_label, row, 0)
-                layout.addWidget(code_display, row, 1)
+    def toggle_maximize(self):
+        """切换窗口最大化状态"""
+        if self.isMaximized():
+            self.showNormal()
+            self.title_bar.max_button.setText("+")
+        else:
+            self.showMaximized()
+            # self.title_bar.max_button.setText("□")
 
-                # 保存到字典
-                self.mfa_displays[code.name] = code_display
-                self.mfa_displays[code.name + "_label"] = name_label
+    # def mousePressEvent(self, event):
+    #     """处理鼠标按下事件"""
+    #     if event.button() == Qt.MouseButton.LeftButton:
+    #         # 双击标题栏最大化
+    #         if event.position().y() <= self.title_bar.height():
+    #             if event.timestamp() - getattr(self, '_last_click', 0) < QApplication.doubleClickInterval():
+    #                 self.toggle_maximize()
+    #             self._last_click = event.timestamp()
+    #         self.old_pos = event.globalPosition().toPoint()
 
-            # 更新现有项目
-            elif code.name in to_update:
-                self.mfa_displays[code.name].setText(code.code)
+    # 添加以下方法来处理窗口大小调整
+    def resizeEvent(self, event):
+        """处理窗口大小调整事件"""
+        super().resizeEvent(event)
+        # 更新背景框的大小
+        if hasattr(self, 'background'):
+            self.background.setGeometry(0, 0, self.width(), self.height())

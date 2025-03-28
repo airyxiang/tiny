@@ -129,7 +129,7 @@ class CalculatorWidget(QWidget):
         timestamp_label.setStyleSheet("background-color: transparent;")
         self.timestamp_display = QLineEdit()
         self.timestamp_display.setReadOnly(True)
-        self.timestamp_display.setPlaceholderText("Unix timestamp")
+        self.timestamp_display.setPlaceholderText('UNIX Timestamp')
         timestamp_layout.addWidget(timestamp_label)
         timestamp_layout.addWidget(self.timestamp_display)
 
@@ -140,7 +140,7 @@ class CalculatorWidget(QWidget):
         utc_label.setStyleSheet("background-color: transparent;")
         self.utc_display = QLineEdit()
         self.utc_display.setReadOnly(True)
-        self.utc_display.setPlaceholderText("YYYY-MM-DD HH:MM:SS")
+        self.utc_display.setPlaceholderText('YYYY-MM-DD hh:mm:ss')
         utc_layout.addWidget(utc_label)
         utc_layout.addWidget(self.utc_display)
 
