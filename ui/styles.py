@@ -214,7 +214,8 @@ SMALL_BUTTON_STYLE = """
         background: transparent;
         border: none;
         border-radius: 2px;
-        padding: 2px;
+        padding: 0px;
+        padding-right: 15px;
         margin: 5px;
         min-width: 15px;
         min-height: 15px;
