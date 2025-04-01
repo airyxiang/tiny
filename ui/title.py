@@ -1,4 +1,4 @@
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (
     QWidget, QHBoxLayout, QPushButton, QLabel, QSlider
 )
@@ -58,13 +58,22 @@ class CustomTitleBar(QWidget):
 
         # 布局排列
         layout.addWidget(self.close_button)
-        # layout.addSpacing(2)  # 添加间距
         layout.addWidget(self.min_button)
-        # layout.addSpacing(2)
         layout.addWidget(self.max_button)
-        # layout.addSpacing(20)  # 添加更大的间距
-        # layout.addWidget(self.title)
         layout.addStretch()
+
+        # 添加时间戳显示标签（移动到透明度滑块左侧）
+        self.timestamp_label = QLabel()
+        self.timestamp_label.setStyleSheet("""
+            color: white; 
+            min-width: 80px;
+            padding: 2px 5px;
+            border-radius: 3px;
+        """)
+        self.timestamp_label.setCursor(Qt.CursorShape.PointingHandCursor)  # 添加鼠标指针样式
+        self.timestamp_label.mousePressEvent = self.copy_timestamp  # 添加点击事件
+        layout.addWidget(self.timestamp_label)
+
         layout.addWidget(self.opacity_slider)
         layout.addWidget(self.opacity_value)
         layout.addWidget(self.pin_button)
@@ -76,6 +85,28 @@ class CustomTitleBar(QWidget):
         self.close_button.clicked.connect(self.parent().close)
         self.max_button.clicked.connect(self.parent().toggle_maximize)  # 添加最大化按钮事件
         self.pin_button.clicked.connect(self.parent().toggle_window_top)
+
+        # 设置定时器更新时间戳
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.update_timestamp)
+        self.timer.start(1000)  # 每秒更新一次
+        self.update_timestamp()  # 立即更新一次
+
+    def update_timestamp(self):
+        """更新时间戳显示"""
+        from time import time
+        current_timestamp = int(time())
+        self.timestamp_label.setText(str(current_timestamp))
+
+    def copy_timestamp(self, event):
+        """复制时间戳到剪贴板"""
+        from PyQt6.QtWidgets import QApplication
+        QApplication.clipboard().setText(self.timestamp_label.text())
+
+        # 可选：添加视觉反馈
+        original_style = self.timestamp_label.styleSheet()
+        self.timestamp_label.setStyleSheet(original_style + "background-color: rgba(255, 255, 255, 0.2);")
+        QTimer.singleShot(200, lambda: self.timestamp_label.setStyleSheet(original_style))
 
     def update_opacity_value(self, value):
         """更新透明度数值显示"""

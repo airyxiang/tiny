@@ -1,5 +1,3 @@
-from datetime import datetime
-
 from PyQt6.QtCore import QSize
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLineEdit, QLabel, QGridLayout, QApplication, \
@@ -68,32 +66,28 @@ class CalculatorWidget(QWidget):
         button_layout.setContentsMargins(0, 0, 0, 0)
         button_layout.setSpacing(2)  # 减小按钮间距
         button_layout.addStretch()
-        button_container.setFixedHeight(25)  # 设置容器高度为15
+        button_container.setFixedHeight(25)  # 设置容器高度为25
         button_container.setStyleSheet(INPUT_STYLE)
 
-        wrap_button = QPushButton()
-        wrap_button.setIcon(QIcon.fromTheme("format-justify-fill"))
-        wrap_button.setFixedSize(20, 20)  # 调整按钮大小
-        wrap_button.setIconSize(QSize(20, 20))  # 调整图标大小
+        # 统一创建按钮的方式
+        def create_button(icon_name):
+            button = QPushButton()
+            button.setIcon(QIcon.fromTheme(icon_name))
+            button.setFixedSize(20, 20)
+            button.setIconSize(QSize(15, 15))
+            button.setStyleSheet(SMALL_BUTTON_STYLE)
+            return button
+
+        # 使用统一的方法创建按钮
+        wrap_button = create_button("format-justify-fill")
         wrap_button.setCheckable(True)
         wrap_button.clicked.connect(self.toggle_word_wrap)
 
-        copy_button = QPushButton()
-        copy_button.setIcon(QIcon.fromTheme("edit-copy"))
-        copy_button.setFixedSize(20, 20)  # 调整按钮大小
-        copy_button.setIconSize(QSize(20, 20))  # 调整图标大小
+        copy_button = create_button("edit-copy")
         copy_button.clicked.connect(self.copy_text)
 
-        clear_button = QPushButton()
-        clear_button.setIcon(QIcon.fromTheme("edit-clear"))
-        clear_button.setFixedSize(20, 20)  # 调整按钮大小
-        clear_button.setIconSize(QSize(20, 20))  # 调整图标大小
+        clear_button = create_button("edit-delete")
         clear_button.clicked.connect(lambda: self.result_display.clear())
-
-        # 设置按钮样式
-        wrap_button.setStyleSheet(SMALL_BUTTON_STYLE)
-        copy_button.setStyleSheet(SMALL_BUTTON_STYLE)
-        clear_button.setStyleSheet(SMALL_BUTTON_STYLE)
 
         # 添加按钮到按钮容器
         button_layout.addWidget(wrap_button)
@@ -119,8 +113,6 @@ class CalculatorWidget(QWidget):
         # 修改日期转换区域
         date_container = QWidget()
         date_layout = QHBoxLayout(date_container)
-
-        now = datetime.now()
 
         # 时间戳显示
         timestamp_container = QWidget()
