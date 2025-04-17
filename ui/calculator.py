@@ -11,9 +11,10 @@ class CalculatorWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.init_ui()
-        # 监听剪贴板
+        # 获取剪贴板引用，但不再监听变化
         self.clipboard = QApplication.clipboard()
-        self.clipboard.dataChanged.connect(self.on_clipboard_change)
+        # 移除这行，因为已经在main.py中设置了全局监听
+        # self.clipboard.dataChanged.connect(self.on_clipboard_change)
 
     def init_ui(self):
         main_layout = QHBoxLayout()

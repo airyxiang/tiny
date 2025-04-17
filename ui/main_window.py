@@ -20,20 +20,20 @@ class ClipboardGUI(QMainWindow):
         self.init_ui()
         self.old_pos = None
         self.is_top = False  # 初始化为非置顶状态
-
+    
         # 修改窗口标志，添加可调整大小的标志
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint |
             Qt.WindowType.WindowMaximizeButtonHint |
             Qt.WindowType.WindowMinimizeButtonHint
         )
-
+    
         # 设置窗口属性，允许在失去焦点时继续运行
         self.setAttribute(Qt.WidgetAttribute.WA_QuitOnClose, False)
         self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True)
-
-        # 确保剪贴板监听器始终运行
-        QApplication.instance().clipboard().dataChanged.connect(self.clipboard_manager._on_clipboard_change)
+    
+        # 移除这行，因为已经在main.py中设置了全局监听
+        # QApplication.instance().clipboard().dataChanged.connect(self.clipboard_manager._on_clipboard_change)
         self.update_list()
 
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowMaximizeButtonHint)
@@ -198,8 +198,45 @@ class ClipboardGUI(QMainWindow):
         self.move(x, y)
 
     def copy_item_to_clipboard(self, item):
+        item_id = item.data(Qt.ItemDataRole.UserRole)
         clipboard = QApplication.clipboard()
-        clipboard.setText(item.text())
+        
+        # 临时断开剪贴板信号连接，避免重复提示
+        clipboard.blockSignals(True)
+        
+        # 获取并复制内容
+        for clipboard_item in self.clipboard_manager.items:
+            if clipboard_item.id == item_id:
+                if clipboard_item.content_type == "text":
+                    clipboard.setText(clipboard_item.content)
+                elif clipboard_item.content_type == "image":
+                    try:
+                        img_data = base64.b64decode(clipboard_item.content)
+                        pixmap = QPixmap()
+                        pixmap.loadFromData(img_data)
+                        clipboard.setPixmap(pixmap)
+                    except Exception as e:
+                        print(f"复制图片时出错: {str(e)}")
+                elif clipboard_item.content_type == "url":
+                    clipboard.setText(clipboard_item.content)
+                elif clipboard_item.content_type == "file-promise":
+                    clipboard.setText(clipboard_item.content)
+                elif clipboard_item.content_type == "binary":
+                    # 二进制数据可能无法直接复制
+                    print("无法复制二进制数据")
+                break
+        
+        # 恢复信号连接
+        clipboard.blockSignals(False)
+        
+        # 手动更新计算器显示
+        if hasattr(self, 'calculator'):
+            self.calculator.on_clipboard_change()
+        
+        # 手动显示提示
+        from ui.toast import ToastNotification
+        toast = ToastNotification("复制成功", self, 3000)
+        toast.show_toast()
 
         # self.list_widget.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         # self.list_widget.customContextMenuRequested.connect(self.show_context_menu)
@@ -327,6 +364,9 @@ class ClipboardGUI(QMainWindow):
         for item in self.clipboard_manager.items:
             if item.id == item_id:
                 clipboard = QApplication.clipboard()
+                # 临时断开剪贴板信号连接，避免重复提示
+                clipboard.blockSignals(True)
+                
                 if item.content_type == "text":
                     clipboard.setText(item.content)
                 elif item.content_type == "image":
@@ -344,6 +384,18 @@ class ClipboardGUI(QMainWindow):
                 elif item.content_type == "binary":
                     # 二进制数据可能无法直接复制
                     print("无法复制二进制数据")
+                    
+                # 恢复信号连接
+                clipboard.blockSignals(False)
+                
+                # 手动更新计算器显示
+                if hasattr(self, 'calculator'):
+                    self.calculator.on_clipboard_change()
+                
+                # 手动显示提示
+                from ui.toast import ToastNotification
+                toast = ToastNotification("复制成功", self, 3000)
+                toast.show_toast()
                 break
 
     def pin_item(self, item_id):

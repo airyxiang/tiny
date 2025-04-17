@@ -6,6 +6,7 @@ from PyQt6.QtWidgets import QApplication, QSystemTrayIcon, QMenu
 
 from core.clipboard.manager import ClipboardManager
 from ui.main_window import ClipboardGUI
+from ui.toast import ToastNotification
 
 
 #
@@ -57,7 +58,34 @@ def main():
     # window.setOpacity(1)
     window.toggle_window_top()
 
-    # clipboard_manager._on_clipboard_change()
+    # 获取剪贴板引用
+    clipboard = QApplication.clipboard()
+
+    # 上一次剪贴板内容，用于避免重复提示
+    last_clipboard_content = clipboard.text()
+
+    # 剪贴板变化处理函数
+    def on_clipboard_change():
+        # 更新剪贴板管理器
+        clipboard_manager._on_clipboard_change()
+
+        # 如果计算器窗口存在，更新计算器显示
+        if hasattr(window, 'calculator_widget'):
+            window.calculator_widget.update_from_clipboard()
+
+        # 显示提示窗口
+        current_content = clipboard.text()
+        nonlocal last_clipboard_content
+
+        # 如果内容有变化且不为空，显示提示
+        if current_content and current_content != last_clipboard_content:
+            last_clipboard_content = current_content
+            # 创建并显示提示窗口
+            toast = ToastNotification("复制成功", None)
+            toast.show_toast()
+
+    # 连接剪贴板变化信号
+    clipboard.dataChanged.connect(on_clipboard_change)
 
     # 确保即使窗口隐藏也能继续监听剪贴板
     window.setAttribute(Qt.WidgetAttribute.WA_QuitOnClose, False)
