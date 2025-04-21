@@ -198,6 +198,7 @@ class ClipboardGUI(QMainWindow):
         x = (screen.width() - self.width()) // 2
         y = (screen.height() - self.height()) // 2
         self.move(x, y)
+        self.update_favorites()
 
     def copy_item_to_clipboard(self, item):
         item_id = item.data(Qt.ItemDataRole.UserRole)

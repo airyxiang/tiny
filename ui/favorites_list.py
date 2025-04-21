@@ -40,16 +40,12 @@ class FavoritesList(QListWidget):
             dialog.setTextValue('')
             dialog.setWindowTitle('添加收藏标签')
             
-            # # 设置不透明度
-            # dialog.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, False)
-            # dialog.setWindowOpacity(1.0)
-            
             # 显示对话框并获取结果
             if dialog.exec() == QInputDialog.DialogCode.Accepted:
                 tag = dialog.textValue()
                 if tag and len(tag) <= 20:
                     self.clipboard_manager.add_favorite(item_id, tag)
-                    # 触发更新
+                    # 添加成功后刷新显示
                     self.window().update_favorites()
             event.acceptProposedAction()
         else:
