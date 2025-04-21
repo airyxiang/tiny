@@ -8,7 +8,9 @@ class FavoritesList(QListWidget):
         self.clipboard_manager = clipboard_manager
         self.setAcceptDrops(True)
         self.setDragDropMode(QListWidget.DragDropMode.DropOnly)
-
+        # self.setDragDropMode(QListWidget.DragDropMode.DragDrop)  # 修改为允许拖拽和放置
+        # self.setDragEnabled(True)  # 启用拖拽
+        
     def dragEnterEvent(self, event):
         print(f"MIME formats: {event.mimeData().formats()}")
         if event.mimeData().hasFormat('application/x-item-id'):
@@ -50,3 +52,26 @@ class FavoritesList(QListWidget):
             event.acceptProposedAction()
         else:
             event.ignore()
+
+    # def mouseMoveEvent(self, event):
+    #     if event.buttons() == Qt.MouseButton.LeftButton:
+    #         # 获取当前选中的项目
+    #         current_item = self.currentItem()
+    #         if current_item:
+    #             # 开始拖拽
+    #             super().mouseMoveEvent(event)
+    #     else:
+    #         super().mouseMoveEvent(event)
+
+    # def mouseReleaseEvent(self, event):
+    #     # 检查鼠标释放位置是否在列表区域外
+    #     if not self.rect().contains(event.pos()):
+    #         current_item = self.currentItem()
+    #         if current_item:
+    #             # 获取项目的文本（标签）
+    #             tag = current_item.text()
+    #             # 从收藏夹中移除
+    #             self.clipboard_manager.remove_favorite_by_tag(tag)
+    #             # 更新显示
+    #             self.window().update_favorites()
+    #     super().mouseReleaseEvent(event)
