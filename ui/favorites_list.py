@@ -1,5 +1,5 @@
 from PyQt6.QtWidgets import QListWidget, QInputDialog
-from PyQt6.QtCore import Qt
+
 
 class FavoritesList(QListWidget):
     def __init__(self, clipboard_manager, parent=None):
@@ -9,7 +9,6 @@ class FavoritesList(QListWidget):
         self.setDragDropMode(QListWidget.DragDropMode.DropOnly)
 
     def dragEnterEvent(self, event):
-        print("进入拖拽区域")
         print(f"MIME formats: {event.mimeData().formats()}")
         if event.mimeData().hasFormat('application/x-item-id'):
             print("Found correct MIME type")
@@ -19,18 +18,15 @@ class FavoritesList(QListWidget):
             event.ignore()
 
     def dragMoveEvent(self, event):
-        print("拖拽移动")
         if event.mimeData().hasFormat('application/x-item-id'):
             event.acceptProposedAction()
         else:
             event.ignore()
 
     def dragLeaveEvent(self, event):
-        print("离开拖拽区域")
         super().dragLeaveEvent(event)
 
     def dropEvent(self, event):
-        print("放下事件触发")
         if event.mimeData().hasFormat('application/x-item-id'):
             item_id = int(event.mimeData().data('application/x-item-id').data().decode())
             tag, ok = QInputDialog.getText(
