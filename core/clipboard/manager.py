@@ -231,13 +231,17 @@ class ClipboardManager(QObject):
                 self._update_in_db(item)
                 break
 
-    def add_tag(self, item_id, tag):
+    def add_favorite(self, item_id, tag):
+        """添加收藏项"""
+        if not tag or len(tag) > 20:
+            return
         for item in self.items:
-            if item.id == item_id and tag not in item.tags:
-                item.tags.append(tag)
-                self._update_in_db(item)
+            if item.id == item_id:
+                if tag not in item.tags:
+                    item.tags.append(tag)
+                    self.db.update_item(item)
                 break
-
+            
     def _check_macos_permissions(self):
         """检查 macOS 剪贴板权限"""
         try:

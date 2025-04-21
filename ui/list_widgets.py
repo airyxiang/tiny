@@ -11,10 +11,14 @@ class DraggableListWidget(QListWidget):
         self.setDragDropMode(QListWidget.DragDropMode.DragDrop)
 
     def startDrag(self, supportedActions):
+        print("开始拖拽")
         item = self.currentItem()
         if item:
             mimeData = QMimeData()
             mimeData.setText(item.text())
+            item_id = str(item.data(Qt.ItemDataRole.UserRole))
+            mimeData.setData('application/x-item-id', item_id.encode())
+            print(f"设置的 MIME 类型: {mimeData.formats()}")
             drag = QDrag(self)
             drag.setMimeData(mimeData)
             drag.exec(Qt.DropAction.CopyAction)

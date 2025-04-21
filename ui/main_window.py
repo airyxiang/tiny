@@ -3,13 +3,14 @@ import base64
 from PyQt6.QtCore import Qt, QSize
 from PyQt6.QtGui import QPixmap, QAction, QIcon, QKeySequence, QShortcut
 from PyQt6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QApplication, QLineEdit, QHBoxLayout, QLabel, \
-    QScrollArea, QListWidget, QGridLayout, QFrame, QListWidgetItem, QInputDialog, QMenu
+    QScrollArea, QListWidget, QGridLayout, QFrame, QListWidgetItem, QInputDialog, QMenu, QAbstractItemView
 
 from .calculator import CalculatorWidget
 from .list_widgets import DraggableListWidget
 from .styles import TITLE_BAR_STYLE, SEARCH_STYLE, PAST_STYLE, SCROLL_STYLE, MFA_STYLE, BACKGROUND_STYLE, \
     BACKGROUND_FRAME_STYLE, CALCULATOR_STYLE, CODE_DISPLAY
 from .title import CustomTitleBar
+from .favorites_list import FavoritesList
 
 
 class ClipboardGUI(QMainWindow):
@@ -168,10 +169,11 @@ class ClipboardGUI(QMainWindow):
         favorites_label.setStyleSheet("color: white;")
         right_layout.addWidget(favorites_label)
 
-        self.favorites_list = QListWidget()
+        # 修改这部分代码
+        self.favorites_list = FavoritesList(self.clipboard_manager, self)
         self.favorites_list.setStyleSheet(self.mfa_list.styleSheet())
         right_layout.addWidget(self.favorites_list)
-
+        self.favorites_list.itemClicked.connect(self.show_favorite_content)
         # 添加到中间布局
         middle_layout.addWidget(clipboard_container, 7)
         middle_layout.addWidget(right_container, 3)
@@ -491,3 +493,25 @@ class ClipboardGUI(QMainWindow):
         # 更新背景框的大小
         if hasattr(self, 'background'):
             self.background.setGeometry(0, 0, self.width(), self.height())
+
+    def update_favorites(self):
+        self.favorites_list.clear()
+        for item in self.clipboard_manager.items:
+            # 只显示有收藏标签的项
+            for tag in item.tags:
+                # 你可以自定义收藏标签的判定方式，这里假设所有通过 add_favorite 添加的标签都算
+                favorite_item = QListWidgetItem(f"{tag}")
+                favorite_item.setData(Qt.ItemDataRole.UserRole, item.id)
+                self.favorites_list.addItem(favorite_item)
+
+    def show_favorite_content(self, item):
+        item_id = item.data(Qt.ItemDataRole.UserRole)
+        for clipboard_item in self.clipboard_manager.items:
+            if clipboard_item.id == item_id:
+                if clipboard_item.content_type == "text":
+                    self.calculator.result_display.setPlainText(clipboard_item.content)
+                elif clipboard_item.content_type == "image":
+                    self.calculator.result_display.setPlainText("[图片内容]")
+                else:
+                    self.calculator.result_display.setPlainText(f"[{clipboard_item.content_type}]")
+                break
