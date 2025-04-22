@@ -517,7 +517,7 @@ class ClipboardGUI(QMainWindow):
                 display_text = f"[{item.tags}] {display_text}"
                 
                 favorite_item.setText(display_text)
-                favorite_item.setData(Qt.ItemDataRole.UserRole, item.id)
+                favorite_item.setData(Qt.ItemDataRole.UserRole, item.id)  # 确保设置了item的ID
                 self.favorites_list.addItem(favorite_item)
 
     def show_favorite_content(self, item):

@@ -83,21 +83,24 @@ class FavoritesList(QListWidget):
         """处理双击事件"""
         current_item = self.currentItem()
         if current_item:
-            # 获取标签对应的内容
-            tag = current_item.text()
-            content = self.clipboard_manager.get_favorite_content(tag)
-            if content:
-                # 复制到剪贴板
-                clipboard = QGuiApplication.clipboard()
-                clipboard.setText(content)
-                
-                # 显示提示消息
-                QMessageBox.information(
-                    self,
-                    "复制成功",
-                    f"已将收藏内容 '{tag}' 复制到剪贴板",
-                    QMessageBox.StandardButton.Ok
-                )
+            # 获取项目ID
+            item_id = current_item.data(Qt.ItemDataRole.UserRole)
+            if item_id:
+                # 从剪贴板管理器中获取内容
+                for item in self.clipboard_manager.items:
+                    if item.id == item_id:
+                        # 复制到剪贴板
+                        clipboard = QGuiApplication.clipboard()
+                        clipboard.setText(item.content)
+                        
+                        # 显示提示消息
+                        # QMessageBox.information(
+                        #     self,
+                        #     "复制成功",
+                        #     f"已将收藏内容复制到剪贴板",
+                        #     QMessageBox.StandardButton.Ok
+                        # )
+                        break
         super().mouseDoubleClickEvent(event)
 
     def show_context_menu(self, position):
