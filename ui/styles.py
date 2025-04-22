@@ -277,37 +277,47 @@ FAVORITES_STYLE = """
 """
 
 DIALOG_STYLE = """
-QInputDialog {
-    background: rgba(100, 100, 100, 180); /* 背景颜色调整为淡一些 */
-    border: 2px solid rgba(255, 255, 255, 70); /* 边框稍微加粗并调整透明度 */
-    border-radius: 20px; /* 边角改为圆角，半径增大 */
-    padding: 20px; /* 增加内边距，使整体看起来更大 */
-}
-
-QInputDialog QLabel {
-    color: white;
-    border-radius: 10px; /* 标签也设置圆角 */
-    padding: 5px; /* 增加内边距 */
-}
-
-QInputDialog QLineEdit {
-    background: rgba(255, 255, 255, 180);
-    border: 1px solid #555;
-    border-radius: 10px; /* 输入框边角改为圆角，半径增大 */
-    padding: 10px; /* 增加内边距，使输入框看起来更大 */
-    color: #333;
-}
-
-QInputDialog QPushButton {
-    background: rgba(255, 255, 255, 30);
-    border: 1px solid rgba(255, 255, 255, 50);
-    border-radius: 10px; /* 按钮边角改为圆角，半径增大 */
-    color: white;
-    padding: 10px 20px; /* 增加内边距，使按钮看起来更大 */
-    margin: 10px; /* 增加外边距，使按钮与其他元素间距增大 */
-}
-
-QInputDialog QPushButton:hover {
-    background: rgba(255, 255, 255, 50);
-}
+    QDialog, QInputDialog {
+        background: rgba(100, 100, 100, 110);
+        border: 1px solid rgba(255, 255, 255, 50);
+        border-radius: 10px;
+    }
+    QDialog QFrame, QInputDialog QFrame {
+        background: transparent;
+        border: none;
+    }
+    QDialog QWidget#qt_inputdialog_container, QInputDialog QWidget#qt_inputdialog_container {
+        background: transparent;
+        border: none;
+    }
+    QDialog QLabel, QInputDialog QLabel {
+        color: white;
+        background: transparent;
+        border: none;
+        padding: 10px;
+    }
+    QDialog QLineEdit, QInputDialog QLineEdit {
+        background: rgba(255, 255, 255, 180);
+        border: 1px solid #555;
+        border-radius: 5px;
+        padding: 8px;
+        margin: 5px 10px;
+        color: #333;
+        font-size: 13px;
+    }
+    QDialog QPushButton, QInputDialog QPushButton {
+        background: rgba(255, 255, 255, 30);
+        border: 1px solid rgba(255, 255, 255, 50);
+        border-radius: 5px;
+        color: white;
+        padding: 8px 20px;
+        margin: 10px;
+        min-width: 80px;
+    }
+    QDialog QPushButton:hover, QInputDialog QPushButton:hover {
+        background: rgba(255, 255, 255, 50);
+    }
+    QDialog QPushButton:pressed, QInputDialog QPushButton:pressed {
+        background: rgba(255, 255, 255, 70);
+    }
 """
