@@ -255,6 +255,7 @@ CODE_DISPLAY = """
     padding: 5px;
     color: #00ff00;
     font-family: monospace;
+    max-width: 100px;
 """
 
 FAVORITES_STYLE = """

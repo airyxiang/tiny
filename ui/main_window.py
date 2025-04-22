@@ -3,14 +3,14 @@ import base64
 from PyQt6.QtCore import Qt, QSize
 from PyQt6.QtGui import QPixmap, QAction, QIcon, QKeySequence, QShortcut
 from PyQt6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QApplication, QLineEdit, QHBoxLayout, QLabel, \
-    QScrollArea, QListWidget, QGridLayout, QFrame, QListWidgetItem, QInputDialog, QMenu, QAbstractItemView
+    QScrollArea, QGridLayout, QFrame, QListWidgetItem, QInputDialog, QMenu
 
 from .calculator import CalculatorWidget
+from .favorites_list import FavoritesList
 from .list_widgets import DraggableListWidget
 from .styles import TITLE_BAR_STYLE, SEARCH_STYLE, PAST_STYLE, SCROLL_STYLE, MFA_STYLE, BACKGROUND_STYLE, \
     BACKGROUND_FRAME_STYLE, CALCULATOR_STYLE, CODE_DISPLAY, FAVORITES_STYLE
 from .title import CustomTitleBar
-from .favorites_list import FavoritesList
 
 
 class ClipboardGUI(QMainWindow):
@@ -21,18 +21,18 @@ class ClipboardGUI(QMainWindow):
         self.init_ui()
         self.old_pos = None
         self.is_top = False  # 初始化为非置顶状态
-    
+
         # 修改窗口标志，添加可调整大小的标志
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint |
             Qt.WindowType.WindowMaximizeButtonHint |
             Qt.WindowType.WindowMinimizeButtonHint
         )
-    
+
         # 设置窗口属性，允许在失去焦点时继续运行
         self.setAttribute(Qt.WidgetAttribute.WA_QuitOnClose, False)
         self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True)
-    
+
         # 移除这行，因为已经在main.py中设置了全局监听
         # QApplication.instance().clipboard().dataChanged.connect(self.clipboard_manager._on_clipboard_change)
         self.update_list()
@@ -203,10 +203,10 @@ class ClipboardGUI(QMainWindow):
     def copy_item_to_clipboard(self, item):
         item_id = item.data(Qt.ItemDataRole.UserRole)
         clipboard = QApplication.clipboard()
-        
+
         # 临时断开剪贴板信号连接，避免重复提示
         clipboard.blockSignals(True)
-        
+
         # 获取并复制内容
         for clipboard_item in self.clipboard_manager.items:
             if clipboard_item.id == item_id:
@@ -228,14 +228,14 @@ class ClipboardGUI(QMainWindow):
                     # 二进制数据可能无法直接复制
                     print("无法复制二进制数据")
                 break
-        
+
         # 恢复信号连接
         clipboard.blockSignals(False)
-        
+
         # 手动更新计算器显示
         if hasattr(self, 'calculator'):
             self.calculator.on_clipboard_change()
-        
+
         # 手动显示提示
         from ui.toast import ToastNotification
         toast = ToastNotification("复制成功", self, 3000)
@@ -369,7 +369,7 @@ class ClipboardGUI(QMainWindow):
                 clipboard = QApplication.clipboard()
                 # 临时断开剪贴板信号连接，避免重复提示
                 clipboard.blockSignals(True)
-                
+
                 if item.content_type == "text":
                     clipboard.setText(item.content)
                 elif item.content_type == "image":
@@ -387,14 +387,14 @@ class ClipboardGUI(QMainWindow):
                 elif item.content_type == "binary":
                     # 二进制数据可能无法直接复制
                     print("无法复制二进制数据")
-                    
+
                 # 恢复信号连接
                 clipboard.blockSignals(False)
-                
+
                 # 手动更新计算器显示
                 if hasattr(self, 'calculator'):
                     self.calculator.on_clipboard_change()
-                
+
                 # 手动显示提示
                 from ui.toast import ToastNotification
                 toast = ToastNotification("复制成功", self, 3000)
@@ -460,6 +460,7 @@ class ClipboardGUI(QMainWindow):
             code_display = QLineEdit(code.code)
             code_display.setReadOnly(True)
             code_display.setStyleSheet(CODE_DISPLAY)
+            code_display.setAlignment(Qt.AlignmentFlag.AlignCenter)
             code_display.mouseDoubleClickEvent = lambda _, text=code.code: QApplication.clipboard().setText(text)
 
             layout.addWidget(name_label, i, 0)
@@ -504,7 +505,7 @@ class ClipboardGUI(QMainWindow):
                 # 设置标签显示文本
                 display_text = f" {item.tags} "  # 添加空格以增加内边距效果
                 favorite_item.setText(display_text)
-                
+
                 # 设置项目数据
                 favorite_item.setData(Qt.ItemDataRole.UserRole, item.id)
                 self.favorites_list.addItem(favorite_item)
