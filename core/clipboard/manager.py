@@ -238,10 +238,37 @@ class ClipboardManager(QObject):
         for item in self.items:
             if item.id == item_id:
                 if tag not in item.tags:
-                    item.tags.append(tag)
+                    # item.tags.append(tag)
+                    item.tags = tag
                     self.db.update_item(item)
                 break
             
+    def _check_macos_permissions(self):
+        """检查 macOS 剪贴板权限"""
+        try:
+            # 尝试访问剪贴板，这会触发系统权限请求
+            test_clipboard = QApplication.clipboard()
+            _ = test_clipboard.text()
+        except Exception as e:
+            QMessageBox.warning(
+                None,
+                "权限请求",
+                "请在系统偏好设置中允许应用访问剪贴板。\n"
+                "路径：系统偏好设置 -> 安全性与隐私 -> 隐私 -> 剪贴板"
+            )
+    
+    def remove_favorite_by_tag(self, tag):
+        """通过标签删除收藏项"""
+        self.db.remove_favorite_by_tag(tag)
+        # 更新内存中的数据
+        self._load_from_db()
+
+    def update_favorite_tag(self, old_tag, new_tag):
+        """更新收藏标签"""
+        self.db.update_favorite_tag(old_tag, new_tag)
+        # 更新内存中的数据
+        self._load_from_db()
+
     def _check_macos_permissions(self):
         """检查 macOS 剪贴板权限"""
         try:

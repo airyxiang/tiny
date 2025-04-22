@@ -136,6 +136,23 @@ class DB:
         with sqlite3.connect(self.db_path) as conn:
             conn.execute("DELETE FROM clipboard_items WHERE id=?", (item_id,))
 
+    def remove_favorite_by_tag(self, tag):
+        """通过标签删除收藏项"""
+        with sqlite3.connect(self.db_path) as conn:
+            cursor = conn.cursor()
+            cursor.execute("UPDATE clipboard_items SET tags='' WHERE tags=?", (tag,))
+            conn.commit()
+
+    def update_favorite_tag(self, old_tag, new_tag):
+        """更新收藏标签"""
+        with sqlite3.connect(self.db_path) as conn:
+            items = self.load_items()
+            for item in items:
+                if old_tag in item.tags:
+                    item.tags.remove(old_tag)
+                    item.tags.append(new_tag)
+                    self.update_item(item)
+
     def save_code(self, code: TwoFactorSecret):
         with sqlite3.connect(self.db_path) as conn:
             conn.execute("""

@@ -1,5 +1,6 @@
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QListWidget, QInputDialog
+from PyQt6.QtWidgets import QListWidget, QInputDialog, QMenu, QMessageBox
+from PyQt6.QtGui import QGuiApplication
 
 
 class FavoritesList(QListWidget):
@@ -8,9 +9,11 @@ class FavoritesList(QListWidget):
         self.clipboard_manager = clipboard_manager
         self.setAcceptDrops(True)
         self.setDragDropMode(QListWidget.DragDropMode.DropOnly)
-        # self.setDragDropMode(QListWidget.DragDropMode.DragDrop)  # 修改为允许拖拽和放置
-        # self.setDragEnabled(True)  # 启用拖拽
         
+        # 启用右键菜单
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.customContextMenuRequested.connect(self.show_context_menu)
+
     def dragEnterEvent(self, event):
         print(f"MIME formats: {event.mimeData().formats()}")
         if event.mimeData().hasFormat('application/x-item-id'):
@@ -75,3 +78,58 @@ class FavoritesList(QListWidget):
     #             # 更新显示
     #             self.window().update_favorites()
     #     super().mouseReleaseEvent(event)
+
+    def mouseDoubleClickEvent(self, event):
+        """处理双击事件"""
+        current_item = self.currentItem()
+        if current_item:
+            # 获取标签对应的内容
+            tag = current_item.text()
+            content = self.clipboard_manager.get_favorite_content(tag)
+            if content:
+                # 复制到剪贴板
+                clipboard = QGuiApplication.clipboard()
+                clipboard.setText(content)
+                
+                # 显示提示消息
+                QMessageBox.information(
+                    self,
+                    "复制成功",
+                    f"已将收藏内容 '{tag}' 复制到剪贴板",
+                    QMessageBox.StandardButton.Ok
+                )
+        super().mouseDoubleClickEvent(event)
+
+    def show_context_menu(self, position):
+        """显示右键菜单"""
+        current_item = self.currentItem()
+        if current_item:
+            menu = QMenu(self)
+            
+            # 添加菜单项
+            edit_action = menu.addAction("修改标签")
+            remove_action = menu.addAction("取消收藏")
+            
+            # 显示菜单并获取选择的动作
+            action = menu.exec(self.mapToGlobal(position))
+            
+            if action == remove_action:
+                # 取消收藏
+                tag = current_item.text()
+                self.clipboard_manager.remove_favorite_by_tag(tag)
+                self.window().update_favorites()
+            
+            elif action == edit_action:
+                # 修改标签
+                tag = current_item.text()
+                dialog = QInputDialog(self)
+                dialog.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint | Qt.WindowType.CustomizeWindowHint)
+                dialog.setLabelText('请输入新的标签（最多20字符）：')
+                dialog.setTextValue(tag)
+                dialog.setWindowTitle('修改收藏标签')
+                
+                if dialog.exec() == QInputDialog.DialogCode.Accepted:
+                    new_tag = dialog.textValue()
+                    if new_tag and len(new_tag) <= 20 and new_tag != tag:
+                        self.clipboard_manager.update_favorite_tag(tag, new_tag)
+                        self.window().update_favorites()
