@@ -231,12 +231,55 @@ class ClipboardManager(QObject):
                 self._update_in_db(item)
                 break
 
-    def add_tag(self, item_id, tag):
+    def add_favorite(self, item_id, tag):
+        """添加收藏项"""
+        if not tag or len(tag) > 20:
+            return
         for item in self.items:
-            if item.id == item_id and tag not in item.tags:
-                item.tags.append(tag)
+            if item.id == item_id:
+                # if tag not in item.tags:
+                    # item.tags.append(tag)
+                item.tags = tag
+                self.db.update_item(item)
+                # break
+            
+    def _check_macos_permissions(self):
+        """检查 macOS 剪贴板权限"""
+        try:
+            # 尝试访问剪贴板，这会触发系统权限请求
+            test_clipboard = QApplication.clipboard()
+            _ = test_clipboard.text()
+        except Exception as e:
+            QMessageBox.warning(
+                None,
+                "权限请求",
+                "请在系统偏好设置中允许应用访问剪贴板。\n"
+                "路径：系统偏好设置 -> 安全性与隐私 -> 隐私 -> 剪贴板"
+            )
+    
+    # 暂时用不到
+    def remove_favorite_by_tag(self, tag):
+        """通过标签删除收藏项"""
+        self.db.remove_favorite_by_tag(tag)
+        # 更新内存中的数据
+        self._load_from_db()
+
+    def update_favorite_tag(self, item_id, new_tag):
+        """更新收藏标签
+        Args:
+            item_id: 要更新的项目ID
+            new_tag: 新的标签内容
+        """
+        print(new_tag)
+        for item in self.items:
+            print(f'item_id {item_id}, itemid {item.id}')
+            if item.id == item_id:
+                print(1)
+                item.tags = new_tag
                 self._update_in_db(item)
                 break
+        # 不需要重新加载数据库，因为我们已经更新了内存中的数据
+        self._load_from_db()
 
     def _check_macos_permissions(self):
         """检查 macOS 剪贴板权限"""
@@ -251,3 +294,11 @@ class ClipboardManager(QObject):
                 "请在系统偏好设置中允许应用访问剪贴板。\n"
                 "路径：系统偏好设置 -> 安全性与隐私 -> 隐私 -> 剪贴板"
             )
+
+    def remove_tag(self, item_id):
+        """移除项目的标签"""
+        for item in self.items:
+            if item.id == item_id:
+                item.tags = None  # 将标签设置为None
+                self._update_in_db(item)  # 更新数据库
+                break

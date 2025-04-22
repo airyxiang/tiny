@@ -256,3 +256,68 @@ CODE_DISPLAY = """
     color: #00ff00;
     font-family: monospace;
 """
+
+FAVORITES_STYLE = """
+    QListWidget {
+        background: rgba(0, 0, 0, 50);
+        border: 1px solid rgba(255, 255, 255, 50);
+        border-radius: 5px;
+        padding: 5px;
+    }
+    QListWidget::item {
+        background: rgba(255, 255, 255, 180);
+        border-radius: 5px;
+        margin: 2px 5px;
+        padding: 5px;
+    }
+    QListWidget::item:selected {
+        background: rgba(0, 120, 215, 180);
+        color: white;
+    }
+"""
+
+DIALOG_STYLE = """
+    QDialog, QInputDialog {
+        background: rgba(100, 100, 100, 110);
+        border: 1px solid rgba(255, 255, 255, 50);
+        border-radius: 10px;
+    }
+    QDialog QFrame, QInputDialog QFrame {
+        background: transparent;
+        border: none;
+    }
+    QDialog QWidget#qt_inputdialog_container, QInputDialog QWidget#qt_inputdialog_container {
+        background: transparent;
+        border: none;
+    }
+    QDialog QLabel, QInputDialog QLabel {
+        color: white;
+        background: transparent;
+        border: none;
+        padding: 10px;
+    }
+    QDialog QLineEdit, QInputDialog QLineEdit {
+        background: rgba(255, 255, 255, 180);
+        border: 1px solid #555;
+        border-radius: 5px;
+        padding: 8px;
+        margin: 5px 10px;
+        color: #333;
+        font-size: 13px;
+    }
+    QDialog QPushButton, QInputDialog QPushButton {
+        background: rgba(255, 255, 255, 30);
+        border: 1px solid rgba(255, 255, 255, 50);
+        border-radius: 5px;
+        color: white;
+        padding: 8px 20px;
+        margin: 10px;
+        min-width: 80px;
+    }
+    QDialog QPushButton:hover, QInputDialog QPushButton:hover {
+        background: rgba(255, 255, 255, 50);
+    }
+    QDialog QPushButton:pressed, QInputDialog QPushButton:pressed {
+        background: rgba(255, 255, 255, 70);
+    }
+"""
