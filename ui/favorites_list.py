@@ -115,16 +115,22 @@ class FavoritesList(QListWidget):
             
             # 显示菜单并获取选择的动作
             action = menu.exec(self.mapToGlobal(position))
-            
+            # 获取项目ID
+            item_id = current_item.data(Qt.ItemDataRole.UserRole)
+
             if action == remove_action:
-                # 取消收藏
-                tag = current_item.text()
-                self.clipboard_manager.remove_favorite_by_tag(tag)
+                # item_id = current_item.data(Qt.ItemDataRole.UserRole)
+                # 移除标签
+                self.clipboard_manager.remove_tag(item_id)
+                # 从收藏列表中移除
+                self.takeItem(self.row(current_item))
+                # 刷新显示
                 self.window().update_favorites()
             
             elif action == edit_action:
                 # 修改标签
                 tag = current_item.text()
+                print(f'tag is {tag}')
                 dialog = QInputDialog(self)
                 dialog.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint | Qt.WindowType.CustomizeWindowHint)
                 dialog.setLabelText('请输入新的标签（最多20字符）：')
@@ -134,5 +140,5 @@ class FavoritesList(QListWidget):
                 if dialog.exec() == QInputDialog.DialogCode.Accepted:
                     new_tag = dialog.textValue()
                     if new_tag and len(new_tag) <= 20 and new_tag != tag:
-                        self.clipboard_manager.update_favorite_tag(tag, new_tag)
+                        self.clipboard_manager.update_favorite_tag(item_id, new_tag)
                         self.window().update_favorites()

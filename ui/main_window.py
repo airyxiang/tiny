@@ -514,7 +514,8 @@ class ClipboardGUI(QMainWindow):
                     display_text = f"[{item.content_type}]"
                 
                 # 在显示文本前添加标签
-                display_text = f"[{item.tags}] {display_text}"
+                # display_text = f"[{item.tags}] {display_text}"
+                display_text = item.tags
                 
                 favorite_item.setText(display_text)
                 favorite_item.setData(Qt.ItemDataRole.UserRole, item.id)  # 确保设置了item的ID

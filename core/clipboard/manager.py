@@ -237,11 +237,11 @@ class ClipboardManager(QObject):
             return
         for item in self.items:
             if item.id == item_id:
-                if tag not in item.tags:
+                # if tag not in item.tags:
                     # item.tags.append(tag)
-                    item.tags = tag
-                    self.db.update_item(item)
-                break
+                item.tags = tag
+                self.db.update_item(item)
+                # break
             
     def _check_macos_permissions(self):
         """检查 macOS 剪贴板权限"""
@@ -257,16 +257,28 @@ class ClipboardManager(QObject):
                 "路径：系统偏好设置 -> 安全性与隐私 -> 隐私 -> 剪贴板"
             )
     
+    # 暂时用不到
     def remove_favorite_by_tag(self, tag):
         """通过标签删除收藏项"""
         self.db.remove_favorite_by_tag(tag)
         # 更新内存中的数据
         self._load_from_db()
 
-    def update_favorite_tag(self, old_tag, new_tag):
-        """更新收藏标签"""
-        self.db.update_favorite_tag(old_tag, new_tag)
-        # 更新内存中的数据
+    def update_favorite_tag(self, item_id, new_tag):
+        """更新收藏标签
+        Args:
+            item_id: 要更新的项目ID
+            new_tag: 新的标签内容
+        """
+        print(new_tag)
+        for item in self.items:
+            print(f'item_id {item_id}, itemid {item.id}')
+            if item.id == item_id:
+                print(1)
+                item.tags = new_tag
+                self._update_in_db(item)
+                break
+        # 不需要重新加载数据库，因为我们已经更新了内存中的数据
         self._load_from_db()
 
     def _check_macos_permissions(self):
@@ -282,3 +294,11 @@ class ClipboardManager(QObject):
                 "请在系统偏好设置中允许应用访问剪贴板。\n"
                 "路径：系统偏好设置 -> 安全性与隐私 -> 隐私 -> 剪贴板"
             )
+
+    def remove_tag(self, item_id):
+        """移除项目的标签"""
+        for item in self.items:
+            if item.id == item_id:
+                item.tags = None  # 将标签设置为None
+                self._update_in_db(item)  # 更新数据库
+                break
