@@ -45,8 +45,10 @@ class FavoritesList(QListWidget):
             dialog.setLabelText('请输入收藏标签（最多20字符）：')
             dialog.setTextValue('')
             dialog.setWindowTitle('添加收藏标签')
-            dialog.setStyleSheet(DIALOG_STYLE)  # 添加这行应用样式
-            
+            dialog.setStyleSheet(DIALOG_STYLE)
+
+            # dialog.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)  # 设置窗口背景透明
+
             # 显示对话框并获取结果
             if dialog.exec() == QInputDialog.DialogCode.Accepted:
                 tag = dialog.textValue()
@@ -134,7 +136,7 @@ class FavoritesList(QListWidget):
                 tag = current_item.text()
                 print(f'tag is {tag}')
                 dialog = QInputDialog(self)
-                dialog.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint | Qt.WindowType.CustomizeWindowHint)
+                dialog.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.CustomizeWindowHint)
                 dialog.setLabelText('请输入新的标签（最多20字符）：')
                 dialog.setTextValue(tag)
                 dialog.setWindowTitle('修改收藏标签')

@@ -277,30 +277,37 @@ FAVORITES_STYLE = """
 """
 
 DIALOG_STYLE = """
-    QInputDialog {
-        background: rgba(40, 40, 40, 230);
-        border: 1px solid rgba(255, 255, 255, 50);
-        border-radius: 10px;
-    }
-    QInputDialog QLabel {
-        color: white;
-    }
-    QInputDialog QLineEdit {
-        background: rgba(255, 255, 255, 180);
-        border: 1px solid #555;
-        border-radius: 5px;
-        padding: 5px;
-        color: #333;
-    }
-    QInputDialog QPushButton {
-        background: rgba(255, 255, 255, 30);
-        border: 1px solid rgba(255, 255, 255, 50);
-        border-radius: 5px;
-        color: white;
-        padding: 5px 15px;
-        margin: 5px;
-    }
-    QInputDialog QPushButton:hover {
-        background: rgba(255, 255, 255, 50);
-    }
+QInputDialog {
+    background: rgba(100, 100, 100, 180); /* 背景颜色调整为淡一些 */
+    border: 2px solid rgba(255, 255, 255, 70); /* 边框稍微加粗并调整透明度 */
+    border-radius: 20px; /* 边角改为圆角，半径增大 */
+    padding: 20px; /* 增加内边距，使整体看起来更大 */
+}
+
+QInputDialog QLabel {
+    color: white;
+    border-radius: 10px; /* 标签也设置圆角 */
+    padding: 5px; /* 增加内边距 */
+}
+
+QInputDialog QLineEdit {
+    background: rgba(255, 255, 255, 180);
+    border: 1px solid #555;
+    border-radius: 10px; /* 输入框边角改为圆角，半径增大 */
+    padding: 10px; /* 增加内边距，使输入框看起来更大 */
+    color: #333;
+}
+
+QInputDialog QPushButton {
+    background: rgba(255, 255, 255, 30);
+    border: 1px solid rgba(255, 255, 255, 50);
+    border-radius: 10px; /* 按钮边角改为圆角，半径增大 */
+    color: white;
+    padding: 10px 20px; /* 增加内边距，使按钮看起来更大 */
+    margin: 10px; /* 增加外边距，使按钮与其他元素间距增大 */
+}
+
+QInputDialog QPushButton:hover {
+    background: rgba(255, 255, 255, 50);
+}
 """
