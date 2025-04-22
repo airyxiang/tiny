@@ -1,6 +1,7 @@
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QListWidget, QInputDialog, QMenu, QMessageBox
 from PyQt6.QtGui import QGuiApplication
+from .styles import DIALOG_STYLE  # 添加这行导入
 
 
 class FavoritesList(QListWidget):
@@ -44,6 +45,7 @@ class FavoritesList(QListWidget):
             dialog.setLabelText('请输入收藏标签（最多20字符）：')
             dialog.setTextValue('')
             dialog.setWindowTitle('添加收藏标签')
+            dialog.setStyleSheet(DIALOG_STYLE)  # 添加这行应用样式
             
             # 显示对话框并获取结果
             if dialog.exec() == QInputDialog.DialogCode.Accepted:
@@ -136,7 +138,8 @@ class FavoritesList(QListWidget):
                 dialog.setLabelText('请输入新的标签（最多20字符）：')
                 dialog.setTextValue(tag)
                 dialog.setWindowTitle('修改收藏标签')
-                
+                dialog.setStyleSheet(DIALOG_STYLE)  # 添加这行应用样式
+
                 if dialog.exec() == QInputDialog.DialogCode.Accepted:
                     new_tag = dialog.textValue()
                     if new_tag and len(new_tag) <= 20 and new_tag != tag:

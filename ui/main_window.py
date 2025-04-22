@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QApplication, QLi
 from .calculator import CalculatorWidget
 from .list_widgets import DraggableListWidget
 from .styles import TITLE_BAR_STYLE, SEARCH_STYLE, PAST_STYLE, SCROLL_STYLE, MFA_STYLE, BACKGROUND_STYLE, \
-    BACKGROUND_FRAME_STYLE, CALCULATOR_STYLE, CODE_DISPLAY
+    BACKGROUND_FRAME_STYLE, CALCULATOR_STYLE, CODE_DISPLAY, FAVORITES_STYLE
 from .title import CustomTitleBar
 from .favorites_list import FavoritesList
 
@@ -171,7 +171,7 @@ class ClipboardGUI(QMainWindow):
 
         # 修改这部分代码
         self.favorites_list = FavoritesList(self.clipboard_manager, self)
-        self.favorites_list.setStyleSheet(self.mfa_list.styleSheet())
+        self.favorites_list.setStyleSheet(FAVORITES_STYLE)  # 使用新的样式
         right_layout.addWidget(self.favorites_list)
         self.favorites_list.itemClicked.connect(self.show_favorite_content)
         # 添加到中间布局
@@ -501,24 +501,12 @@ class ClipboardGUI(QMainWindow):
             # 只显示有标签的项
             if item.tags:  # 因为现在tags是单个字符串而不是列表
                 favorite_item = QListWidgetItem()
-                # 根据内容类型设置显示文本
-                if item.content_type == "text":
-                    display_text = item.content[:50] + "..." if len(item.content) > 50 else item.content
-                elif item.content_type == "image":
-                    display_text = "[图片]"
-                elif item.content_type == "url":
-                    display_text = "[URL] " + (item.content[:40] + "..." if len(item.content) > 40 else item.content)
-                elif item.content_type == "file-promise":
-                    display_text = "[文件] " + (item.content.split('/')[-1] if '/' in item.content else item.content[:40])
-                else:
-                    display_text = f"[{item.content_type}]"
-                
-                # 在显示文本前添加标签
-                # display_text = f"[{item.tags}] {display_text}"
-                display_text = item.tags
-                
+                # 设置标签显示文本
+                display_text = f" {item.tags} "  # 添加空格以增加内边距效果
                 favorite_item.setText(display_text)
-                favorite_item.setData(Qt.ItemDataRole.UserRole, item.id)  # 确保设置了item的ID
+                
+                # 设置项目数据
+                favorite_item.setData(Qt.ItemDataRole.UserRole, item.id)
                 self.favorites_list.addItem(favorite_item)
 
     def show_favorite_content(self, item):

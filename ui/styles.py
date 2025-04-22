@@ -256,3 +256,51 @@ CODE_DISPLAY = """
     color: #00ff00;
     font-family: monospace;
 """
+
+FAVORITES_STYLE = """
+    QListWidget {
+        background: rgba(0, 0, 0, 50);
+        border: 1px solid rgba(255, 255, 255, 50);
+        border-radius: 5px;
+        padding: 5px;
+    }
+    QListWidget::item {
+        background: rgba(255, 255, 255, 180);
+        border-radius: 5px;
+        margin: 2px 5px;
+        padding: 5px;
+    }
+    QListWidget::item:selected {
+        background: rgba(0, 120, 215, 180);
+        color: white;
+    }
+"""
+
+DIALOG_STYLE = """
+    QInputDialog {
+        background: rgba(40, 40, 40, 230);
+        border: 1px solid rgba(255, 255, 255, 50);
+        border-radius: 10px;
+    }
+    QInputDialog QLabel {
+        color: white;
+    }
+    QInputDialog QLineEdit {
+        background: rgba(255, 255, 255, 180);
+        border: 1px solid #555;
+        border-radius: 5px;
+        padding: 5px;
+        color: #333;
+    }
+    QInputDialog QPushButton {
+        background: rgba(255, 255, 255, 30);
+        border: 1px solid rgba(255, 255, 255, 50);
+        border-radius: 5px;
+        color: white;
+        padding: 5px 15px;
+        margin: 5px;
+    }
+    QInputDialog QPushButton:hover {
+        background: rgba(255, 255, 255, 50);
+    }
+"""
