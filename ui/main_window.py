@@ -498,10 +498,25 @@ class ClipboardGUI(QMainWindow):
     def update_favorites(self):
         self.favorites_list.clear()
         for item in self.clipboard_manager.items:
-            # 只显示有收藏标签的项
-            for tag in item.tags:
-                # 你可以自定义收藏标签的判定方式，这里假设所有通过 add_favorite 添加的标签都算
-                favorite_item = QListWidgetItem(f"{tag}")
+            # 只显示有标签的项
+            if item.tags:  # 因为现在tags是单个字符串而不是列表
+                favorite_item = QListWidgetItem()
+                # 根据内容类型设置显示文本
+                if item.content_type == "text":
+                    display_text = item.content[:50] + "..." if len(item.content) > 50 else item.content
+                elif item.content_type == "image":
+                    display_text = "[图片]"
+                elif item.content_type == "url":
+                    display_text = "[URL] " + (item.content[:40] + "..." if len(item.content) > 40 else item.content)
+                elif item.content_type == "file-promise":
+                    display_text = "[文件] " + (item.content.split('/')[-1] if '/' in item.content else item.content[:40])
+                else:
+                    display_text = f"[{item.content_type}]"
+                
+                # 在显示文本前添加标签
+                display_text = f"[{item.tags}] {display_text}"
+                
+                favorite_item.setText(display_text)
                 favorite_item.setData(Qt.ItemDataRole.UserRole, item.id)
                 self.favorites_list.addItem(favorite_item)
 
