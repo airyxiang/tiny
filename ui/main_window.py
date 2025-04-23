@@ -1,6 +1,6 @@
 import base64
 
-from PyQt6.QtCore import Qt, QSize
+from PyQt6.QtCore import Qt, QSize, QEvent
 from PyQt6.QtGui import QPixmap, QAction, QIcon, QKeySequence, QShortcut
 from PyQt6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QApplication, QLineEdit, QHBoxLayout, QLabel, \
     QScrollArea, QGridLayout, QFrame, QListWidgetItem, QInputDialog, QMenu
@@ -120,6 +120,8 @@ class ClipboardGUI(QMainWindow):
         self.search_input.setPlaceholderText('搜索内容或标签...')
         self.search_input.textChanged.connect(self.search_items)
         self.search_input.setStyleSheet(SEARCH_STYLE)
+        # 添加键盘事件过滤器
+        self.search_input.installEventFilter(self)
         # bg_layout.addWidget(self.search_input)
 
         # 中间区域容器
@@ -134,6 +136,7 @@ class ClipboardGUI(QMainWindow):
         self.list_widget.setStyleSheet(PAST_STYLE)
         self.list_widget.itemClicked.connect(self.show_item_content)  # 添加点击事件处理
         self.list_widget.itemDoubleClicked.connect(self.copy_item_to_clipboard)
+        self.list_widget.installEventFilter(self)  # 为列表控件添加事件过滤器
         clipboard_layout.addWidget(self.list_widget)
 
         # 右侧区域
@@ -529,3 +532,31 @@ class ClipboardGUI(QMainWindow):
         from ui.toast import ToastNotification
         toast = ToastNotification("复制成功", self, 3000)
         toast.show_toast()
+
+    def eventFilter(self, obj, event):
+        """事件过滤器，处理搜索框和列表的键盘事件"""
+        if obj == self.search_input and event.type() == QEvent.Type.KeyPress:
+            if event.key() == Qt.Key.Key_Down:
+                # 当按下向下键时，将焦点转移到列表区域
+                self.list_widget.setFocus()
+                # 如果列表中有项目，选中第一项
+                if self.list_widget.count() > 0:
+                    self.list_widget.setCurrentRow(0)
+                return True
+            # elif event.key() == Qt.Key.Key_Return or event.key() == Qt.Key.Key_Enter:
+            #     # 当按下回车键时，如果有选中项则复制并隐藏窗口
+            #     if self.list_widget.count() > 0:
+            #         current_item = self.list_widget.item(0)  # 获取第一个项目
+            #         if current_item:
+            #             self.copy_item_to_clipboard(current_item)
+            #             self.hide()  # 隐藏窗口
+            #     return True
+        if obj == self.list_widget and event.type() == QEvent.Type.KeyPress:
+            if event.key() == Qt.Key.Key_Return or event.key() == Qt.Key.Key_Enter:
+                # 当在列表中按下回车键时，复制当前选中项并隐藏窗口
+                current_item = self.list_widget.currentItem()
+                if current_item:
+                    self.copy_item_to_clipboard(current_item)
+                    self.hideToBackground()  # 隐藏窗口
+                return True
+        return super().eventFilter(obj, event)
