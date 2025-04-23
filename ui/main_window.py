@@ -237,9 +237,10 @@ class ClipboardGUI(QMainWindow):
             self.calculator.on_clipboard_change()
 
         # 手动显示提示
-        from ui.toast import ToastNotification
-        toast = ToastNotification("复制成功", self, 3000)
-        toast.show_toast()
+        # from ui.toast import ToastNotification
+        # toast = ToastNotification("复制成功", self, 3000)
+        # toast.show_toast()
+        self.show_copy_success_toast()
 
         # self.list_widget.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         # self.list_widget.customContextMenuRequested.connect(self.show_context_menu)
@@ -396,9 +397,10 @@ class ClipboardGUI(QMainWindow):
                     self.calculator.on_clipboard_change()
 
                 # 手动显示提示
-                from ui.toast import ToastNotification
-                toast = ToastNotification("复制成功", self, 3000)
-                toast.show_toast()
+                # from ui.toast import ToastNotification
+                # toast = ToastNotification("复制成功", self, 3000)
+                # toast.show_toast()
+                self.show_copy_success_toast()
                 break
 
     def pin_item(self, item_id):
@@ -521,3 +523,9 @@ class ClipboardGUI(QMainWindow):
                 else:
                     self.calculator.result_display.setPlainText(f"[{clipboard_item.content_type}]")
                 break
+
+    def show_copy_success_toast(self):
+        """显示统一的复制成功提示"""
+        from ui.toast import ToastNotification
+        toast = ToastNotification("复制成功", self, 3000)
+        toast.show_toast()

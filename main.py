@@ -81,8 +81,9 @@ def main():
         if current_content and current_content != last_clipboard_content:
             last_clipboard_content = current_content
             # 创建并显示提示窗口
-            toast = ToastNotification("复制成功", None)
-            toast.show_toast()
+            # toast = ToastNotification("复制成功", None)
+            # toast.show_toast()
+            window.show_copy_success_toast()
 
     # 连接剪贴板变化信号
     clipboard.dataChanged.connect(on_clipboard_change)
