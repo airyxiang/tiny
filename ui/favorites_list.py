@@ -14,6 +14,16 @@ class FavoritesList(QListWidget):
         # 启用右键菜单
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self.show_context_menu)
+        
+        # 设置自动换行和流式布局
+        self.setFlow(QListWidget.Flow.LeftToRight)
+        self.setResizeMode(QListWidget.ResizeMode.Adjust)
+        self.setWrapping(True)
+        self.setSpacing(2)
+        self.setUniformItemSizes(False)
+        
+        # 设置视口属性以支持动态大小
+        self.setViewMode(QListWidget.ViewMode.IconMode)
 
     def dragEnterEvent(self, event):
         print(f"MIME formats: {event.mimeData().formats()}")
@@ -56,6 +66,8 @@ class FavoritesList(QListWidget):
                     self.clipboard_manager.add_favorite(item_id, tag)
                     # 添加成功后刷新显示
                     self.window().update_favorites()
+                else:
+                    QMessageBox.warning(self, '错误', '标签长度应在1到20个字符之间。')
             event.acceptProposedAction()
         else:
             event.ignore()

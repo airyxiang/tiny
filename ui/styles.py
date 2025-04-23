@@ -67,12 +67,15 @@ PAST_STYLE = """
         background: rgba(0, 0, 0, 50);
         border: 1px solid rgba(255, 255, 255, 50);
         border-radius: 5px;
+        padding: 5px;
     }
     QListWidget::item {
         background: rgba(255, 255, 255, 180);
         border-radius: 5px;
-        margin: 2px 5px;
-        padding: 5px;
+        margin: 3px;
+        padding: 5px 10px;
+        display: inline-block;
+        float: left;
     }
     QListWidget::item:selected {
         background: rgba(0, 120, 215, 180);
