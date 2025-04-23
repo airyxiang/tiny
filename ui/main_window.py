@@ -1,9 +1,9 @@
 import base64
 
-from PyQt6.QtCore import Qt, QSize, QEvent
-from PyQt6.QtGui import QPixmap, QAction, QIcon, QKeySequence, QShortcut
+from PyQt6.QtCore import Qt, QSize, QEvent, QTimer
+from PyQt6.QtGui import QPixmap, QIcon, QKeySequence, QShortcut
 from PyQt6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QApplication, QLineEdit, QHBoxLayout, QLabel, \
-    QScrollArea, QGridLayout, QFrame, QListWidgetItem, QInputDialog, QMenu
+    QScrollArea, QGridLayout, QFrame, QListWidgetItem, QInputDialog
 
 from .calculator import CalculatorWidget
 from .favorites_list import FavoritesList
@@ -203,7 +203,7 @@ class ClipboardGUI(QMainWindow):
         self.move(x, y)
         self.update_favorites()
 
-    def copy_item_to_clipboard(self, item):
+    def copy_item_to_clipboard(self, item, copy_only=True):
         item_id = item.data(Qt.ItemDataRole.UserRole)
         clipboard = QApplication.clipboard()
 
@@ -236,17 +236,14 @@ class ClipboardGUI(QMainWindow):
         clipboard.blockSignals(False)
 
         # 手动更新计算器显示
-        if hasattr(self, 'calculator'):
+        if copy_only and hasattr(self, 'calculator'):
             self.calculator.on_clipboard_change()
 
-        # 手动显示提示
-        # from ui.toast import ToastNotification
-        # toast = ToastNotification("复制成功", self, 3000)
-        # toast.show_toast()
-        self.show_copy_success_toast()
+        def show_toast_async():
+            self.show_copy_success_toast()
 
-        # self.list_widget.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        # self.list_widget.customContextMenuRequested.connect(self.show_context_menu)
+        # 使用 QThread 或 QTimer 来异步调用
+        QTimer.singleShot(0, show_toast_async)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -346,65 +343,65 @@ class ClipboardGUI(QMainWindow):
             list_item.setData(Qt.ItemDataRole.UserRole, item.id)
             self.list_widget.addItem(list_item)
 
-    def show_context_menu(self, position):
-        menu = QMenu()
-        item = self.list_widget.itemAt(position)
-        if item:
-            item_id = item.data(Qt.ItemDataRole.UserRole)
-
-            copy_action = QAction("复制", self)
-            copy_action.triggered.connect(lambda: self.copy_item(item_id))
-
-            pin_action = QAction("置顶", self)
-            pin_action.triggered.connect(lambda: self.pin_item(item_id))
-
-            add_tag_action = QAction("添加标签", self)
-            add_tag_action.triggered.connect(lambda: self.add_tag(item_id))
-
-            menu.addAction(copy_action)
-            menu.addAction(pin_action)
-            menu.addAction(add_tag_action)
-
-            menu.exec(self.list_widget.mapToGlobal(position))
-
-    def copy_item(self, item_id):
-        for item in self.clipboard_manager.items:
-            if item.id == item_id:
-                clipboard = QApplication.clipboard()
-                # 临时断开剪贴板信号连接，避免重复提示
-                clipboard.blockSignals(True)
-
-                if item.content_type == "text":
-                    clipboard.setText(item.content)
-                elif item.content_type == "image":
-                    try:
-                        img_data = base64.b64decode(item.content)
-                        pixmap = QPixmap()
-                        pixmap.loadFromData(img_data)
-                        clipboard.setPixmap(pixmap)
-                    except Exception as e:
-                        print(f"复制图片时出错: {str(e)}")
-                elif item.content_type == "url":
-                    clipboard.setText(item.content)
-                elif item.content_type == "file-promise":
-                    clipboard.setText(item.content)
-                elif item.content_type == "binary":
-                    # 二进制数据可能无法直接复制
-                    print("无法复制二进制数据")
-
-                # 恢复信号连接
-                clipboard.blockSignals(False)
-
-                # 手动更新计算器显示
-                if hasattr(self, 'calculator'):
-                    self.calculator.on_clipboard_change()
-
-                # 手动显示提示
-                # from ui.toast import ToastNotification
-                # toast = ToastNotification("复制成功", self, 3000)
-                # toast.show_toast()
-                self.show_copy_success_toast()
-                break
+    # def show_context_menu(self, position):
+    #     menu = QMenu()
+    #     item = self.list_widget.itemAt(position)
+    #     if item:
+    #         item_id = item.data(Qt.ItemDataRole.UserRole)
+    #
+    #         copy_action = QAction("复制", self)
+    #         copy_action.triggered.connect(lambda: self.copy_item(item_id))
+    #
+    #         pin_action = QAction("置顶", self)
+    #         pin_action.triggered.connect(lambda: self.pin_item(item_id))
+    #
+    #         add_tag_action = QAction("添加标签", self)
+    #         add_tag_action.triggered.connect(lambda: self.add_tag(item_id))
+    #
+    #         menu.addAction(copy_action)
+    #         menu.addAction(pin_action)
+    #         menu.addAction(add_tag_action)
+    #
+    #         menu.exec(self.list_widget.mapToGlobal(position))
+    #
+    # def copy_item(self, item_id, copy_only=True):
+    #     for item in self.clipboard_manager.items:
+    #         if item.id == item_id:
+    #             clipboard = QApplication.clipboard()
+    #             # 临时断开剪贴板信号连接，避免重复提示
+    #             clipboard.blockSignals(True)
+    #
+    #             if item.content_type == "text":
+    #                 clipboard.setText(item.content)
+    #             elif item.content_type == "image":
+    #                 try:
+    #                     img_data = base64.b64decode(item.content)
+    #                     pixmap = QPixmap()
+    #                     pixmap.loadFromData(img_data)
+    #                     clipboard.setPixmap(pixmap)
+    #                 except Exception as e:
+    #                     print(f"复制图片时出错: {str(e)}")
+    #             elif item.content_type == "url":
+    #                 clipboard.setText(item.content)
+    #             elif item.content_type == "file-promise":
+    #                 clipboard.setText(item.content)
+    #             elif item.content_type == "binary":
+    #                 # 二进制数据可能无法直接复制
+    #                 print("无法复制二进制数据")
+    #
+    #             # 恢复信号连接
+    #             clipboard.blockSignals(False)
+    #
+    #             # 手动更新计算器显示
+    #             if copy_only and hasattr(self, 'calculator'):
+    #                 self.calculator.on_clipboard_change()
+    #
+    #             # 手动显示提示
+    #             # from ui.toast import ToastNotification
+    #             # toast = ToastNotification("复制成功", self, 3000)
+    #             # toast.show_toast()
+    #             self.show_copy_success_toast()
+    #             break
 
     def pin_item(self, item_id):
         self.clipboard_manager.pin_item(item_id)
@@ -528,7 +525,7 @@ class ClipboardGUI(QMainWindow):
                 break
 
     def show_copy_success_toast(self):
-        """显示统一的复制成功提示"""
+        """异步显示复制成功的提示"""
         from ui.toast import ToastNotification
         toast = ToastNotification("复制成功", self, 3000)
         toast.show_toast()
@@ -543,20 +540,12 @@ class ClipboardGUI(QMainWindow):
                 if self.list_widget.count() > 0:
                     self.list_widget.setCurrentRow(0)
                 return True
-            # elif event.key() == Qt.Key.Key_Return or event.key() == Qt.Key.Key_Enter:
-            #     # 当按下回车键时，如果有选中项则复制并隐藏窗口
-            #     if self.list_widget.count() > 0:
-            #         current_item = self.list_widget.item(0)  # 获取第一个项目
-            #         if current_item:
-            #             self.copy_item_to_clipboard(current_item)
-            #             self.hide()  # 隐藏窗口
-            #     return True
         if obj == self.list_widget and event.type() == QEvent.Type.KeyPress:
             if event.key() == Qt.Key.Key_Return or event.key() == Qt.Key.Key_Enter:
                 # 当在列表中按下回车键时，复制当前选中项并隐藏窗口
                 current_item = self.list_widget.currentItem()
                 if current_item:
-                    self.copy_item_to_clipboard(current_item)
+                    self.copy_item_to_clipboard(current_item, copy_only=True)
                     self.hideToBackground()  # 隐藏窗口
                 return True
         return super().eventFilter(obj, event)
