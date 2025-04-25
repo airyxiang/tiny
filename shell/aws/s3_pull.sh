@@ -1,21 +1,45 @@
 #!/bin/bash
 
-# aws configure set aws_access_key_id YOUR_ACCESS_KEY
-# aws configure set aws_secret_access_key YOUR_SECRET_KEY
-# aws configure set region YOUR_REGION
-
-# 定义变量
 SOURCE_BUCKET="staging-usdd-v2"
 LOCAL_DIR="$(pwd)"
 S3_FILE_PATH="s3://$SOURCE_BUCKET/"
 LOCAL_FILE_PATH="$LOCAL_DIR/"
 
-echo "pull $S3_FILE_PATH to $LOCAL_FILE_PATH"
-aws s3 sync "$S3_FILE_PATH" "$LOCAL_FILE_PATH"
+echo "Downloading from $SOURCE_BUCKET..."
+echo
+
+objects=$(aws s3 ls "$S3_FILE_PATH" --recursive | awk '{print $1" "$2" "$4}')
+
+total_files=$(echo "$objects" | wc -l)
+current_file=0
+
+while IFS= read -r line; do
+    [ -z "$line" ] && continue
+    
+    date=$(echo "$line" | cut -d' ' -f1)
+    time=$(echo "$line" | cut -d' ' -f2)
+    obj=$(echo "$line" | cut -d' ' -f3)
+    
+    ((current_file++))
+    aws s3 cp "s3://$SOURCE_BUCKET/$obj" "$LOCAL_DIR/$obj" > /dev/null 2>&1
+    
+    if [ $? -eq 0 ]; then
+        tag_info=$(aws s3api get-object-tagging --bucket "$SOURCE_BUCKET" --key "$obj")
+        message=$(echo "$tag_info" | grep -o '"Value": "[^"]*"' | cut -d'"' -f4)
+        
+        if [ ! -z "$message" ]; then
+            printf "    %s -> [%s %s] %s\n" "$obj" "$date" "$time" "$message"
+        else
+            printf "    %s -> [%s %s] (no tag)\n" "$obj" "$date" "$time"
+        fi
+    else
+        printf "failed to download: %s\n" "$obj"
+    fi
+done <<< "$objects"
 
 if [ $? -eq 0 ]; then
-    echo "succeeded!"
+    echo "✓ Download completed successfully"
 else
-    echo "failed!"
+    echo "✗ Download failed"
     exit 1
 fi
