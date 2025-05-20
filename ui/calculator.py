@@ -1,10 +1,9 @@
-from PyQt6.QtCore import QSize
-from PyQt6.QtGui import QIcon
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLineEdit, QLabel, QGridLayout, QApplication, \
-    QPushButton, QPlainTextEdit
-
-from .editor import CodeEditor
-from .styles import CONVERSION_STYLE, INPUT_STYLE, SMALL_BUTTON_STYLE
+import base64
+from PyQt6.QtCore import Qt, QTimer, QSize
+from PyQt6.QtGui import QIcon, QPixmap, QImage
+from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLineEdit, QLabel, QPushButton, QGridLayout, QComboBox, QPlainTextEdit, QApplication
+from ui.editor import CodeEditor
+from ui.styles import CONVERSION_STYLE, SMALL_BUTTON_STYLE, INPUT_STYLE
 
 
 class CalculatorWidget(QWidget):
@@ -15,6 +14,12 @@ class CalculatorWidget(QWidget):
         self.clipboard = QApplication.clipboard()
         # 移除这行，因为已经在main.py中设置了全局监听
         # self.clipboard.dataChanged.connect(self.on_clipboard_change)
+        
+        # 添加图片显示区域
+        self.image_label = QLabel()
+        self.image_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.image_label.setMinimumHeight(200)
+        self.image_label.hide()  # 默认隐藏图片标签
 
     def init_ui(self):
         main_layout = QHBoxLayout()
@@ -150,6 +155,78 @@ class CalculatorWidget(QWidget):
         main_layout.setStretch(1, 1)  # 右侧占比
 
         self.setLayout(main_layout)
+
+    def update_from_clipboard(self, content=None, content_type=None):
+        """从剪贴板更新显示内容，支持文本和图片"""
+        if content is None:
+            # 如果没有提供内容，则从剪贴板获取
+            text = self.clipboard.text()
+            if text:
+                self.result_display.setPlainText(text)
+                self.result_display.show()
+                self.image_label.hide()
+                self.on_clipboard_change()  # 处理进制转换等
+            elif self.clipboard.mimeData().hasImage():
+                self.display_image(self.clipboard.image())
+        else:
+            # 使用提供的内容
+            if content_type == "image":
+                # 解码Base64图片并显示
+                try:
+                    image_data = base64.b64decode(content)
+                    pixmap = QPixmap()
+                    pixmap.loadFromData(image_data)
+                    self.display_image(pixmap)
+                except Exception as e:
+                    print(f"图片解码错误: {str(e)}")
+                    self.result_display.setPlainText("无法显示图片内容")
+                    self.result_display.show()
+                    self.image_label.hide()
+            else:
+                # 显示文本内容
+                self.result_display.setPlainText(content)
+                self.result_display.show()
+                self.image_label.hide()
+                # 尝试进行进制转换等
+                try:
+                    self.on_clipboard_change()
+                except:
+                    pass
+
+    def display_image(self, pixmap):
+        """显示图片"""
+        if isinstance(pixmap, QImage):
+            pixmap = QPixmap.fromImage(pixmap)
+            
+        # 调整图片大小以适应显示区域
+        max_width = self.result_display.width()
+        max_height = self.result_display.height()
+        
+        if pixmap.width() > max_width or pixmap.height() > max_height:
+            pixmap = pixmap.scaled(max_width, max_height, 
+                                  Qt.AspectRatioMode.KeepAspectRatio, 
+                                  Qt.TransformationMode.SmoothTransformation)
+        
+        # 显示图片
+        self.image_label.setPixmap(pixmap)
+        self.image_label.show()
+        self.result_display.hide()
+        
+        # 确保图片标签已添加到布局中并设置正确的大小策略
+        if self.image_label.parent() is None:
+            # 找到result_display的父容器
+            parent_widget = self.result_display.parentWidget()
+            if parent_widget and parent_widget.layout():
+                # 设置图片标签的大小策略与文本编辑器相同
+                self.image_label.setSizePolicy(self.result_display.sizePolicy())
+                # 设置图片标签的最小/最大尺寸与文本编辑器相同
+                self.image_label.setMinimumSize(self.result_display.minimumSize())
+                self.image_label.setMaximumSize(self.result_display.maximumSize())
+                # 将图片标签添加到布局中
+                parent_widget.layout().addWidget(self.image_label)
+        
+        # 确保图片标签与文本编辑器使用相同的几何布局
+        self.image_label.setGeometry(self.result_display.geometry())
 
     def on_clipboard_change(self):
         text = self.clipboard.text()

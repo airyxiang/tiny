@@ -430,14 +430,12 @@ class ClipboardGUI(QMainWindow):
         # self.clipboard_manager._on_clipboard_change()
 
     def show_item_content(self, item):
-        """在右侧文本编辑区域显示选中项的完整内容"""
+        """显示选中项的内容"""
         item_id = item.data(Qt.ItemDataRole.UserRole)
         for clipboard_item in self.clipboard_manager.items:
             if clipboard_item.id == item_id:
-                if clipboard_item.content_type == "text":
-                    self.calculator.result_display.setPlainText(clipboard_item.content)
-                else:  # image
-                    self.calculator.result_display.setPlainText("[图片内容]")
+                # 修改这里，传递内容类型
+                self.calculator.update_from_clipboard(clipboard_item.content, clipboard_item.content_type)
                 break
 
     def update_mfa_codes(self):
@@ -513,6 +511,7 @@ class ClipboardGUI(QMainWindow):
                 self.favorites_list.addItem(favorite_item)
 
     def show_favorite_content(self, item):
+        """显示收藏项的内容"""
         item_id = item.data(Qt.ItemDataRole.UserRole)
         for clipboard_item in self.clipboard_manager.items:
             if clipboard_item.id == item_id:
