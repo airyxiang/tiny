@@ -237,13 +237,15 @@ class ClipboardManager(QObject):
         """添加收藏项"""
         if not tag or len(tag) > 20:
             return
-        for item in self.items:
-            if item.id == item_id:
-                # if tag not in item.tags:
-                # item.tags.append(tag)
-                item.tags = tag
-                self.db.update_item(item)
-                # break
+        # for item in self.items:
+        #     if item.id == item_id:
+        #         # if tag not in item.tags:
+        #         # item.tags.append(tag)
+        #         item.tags = tag
+        #         self.db.update_item(item)
+        #         # break
+        self.db.save_favorite(item_id, tag)
+        self._load_from_db()
 
     def _check_macos_permissions(self):
         """检查 macOS 剪贴板权限"""

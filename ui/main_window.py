@@ -438,14 +438,10 @@ class ClipboardGUI(QMainWindow):
     def update_favorites(self):
         self.favorites_list.clear()
         for item in self.clipboard_manager.favorite_items:
-            # 只显示有标签的项
-            if item.tags:  # 因为现在tags是单个字符串而不是列表
+            if item.tags:
                 favorite_item = QListWidgetItem()
-                # 设置标签显示文本
                 display_text = f" {item.tags} "  # 添加空格以增加内边距效果
                 favorite_item.setText(display_text)
-
-                # 设置项目数据
                 favorite_item.setData(Qt.ItemDataRole.UserRole, item.id)
                 self.favorites_list.addItem(favorite_item)
 

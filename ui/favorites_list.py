@@ -64,8 +64,7 @@ class FavoritesList(QListWidget):
             if dialog.exec() == QInputDialog.DialogCode.Accepted:
                 tag = dialog.textValue()
                 if tag and len(tag) <= 20:
-                    self.clipboard_manager.db.save_favorite(item_id, tag)
-                    # 添加成功后刷新显示
+                    self.clipboard_manager.add_favorite(item_id, tag)
                     self.window().update_favorites()
                 else:
                     QMessageBox.warning(self, '错误', '标签长度应在1到20个字符之间。')
