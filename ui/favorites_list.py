@@ -1,5 +1,4 @@
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import QListWidget, QInputDialog, QMenu, QMessageBox
 
 from .styles import DIALOG_STYLE  # 添加这行导入
@@ -97,29 +96,29 @@ class FavoritesList(QListWidget):
     #             self.window().update_favorites()
     #     super().mouseReleaseEvent(event)
 
-    def mouseDoubleClickEvent(self, event):
-        """处理双击事件"""
-        current_item = self.currentItem()
-        if current_item:
-            # 获取项目ID
-            item_id = current_item.data(Qt.ItemDataRole.UserRole)
-            if item_id:
-                # 从剪贴板管理器中获取内容
-                for item in self.clipboard_manager.db.load_favorites():
-                    if item.id == item_id:
-                        # 复制到剪贴板
-                        clipboard = QGuiApplication.clipboard()
-                        clipboard.setText(item.content)
-
-                        # 显示提示消息
-                        # QMessageBox.information(
-                        #     self,
-                        #     "复制成功",
-                        #     f"已将收藏内容复制到剪贴板",
-                        #     QMessageBox.StandardButton.Ok
-                        # )
-                        break
-        super().mouseDoubleClickEvent(event)
+    # def mouseDoubleClickEvent(self, event):
+    #     """处理双击事件"""
+    #     current_item = self.currentItem()
+    #     if current_item:
+    #         # 获取项目ID
+    #         item_id = current_item.data(Qt.ItemDataRole.UserRole)
+    #         if item_id:
+    #             # 从剪贴板管理器中获取内容
+    #             for item in self.clipboard_manager.db.load_favorites():
+    #                 if item.id == item_id:
+    #                     # 复制到剪贴板
+    #                     clipboard = QGuiApplication.clipboard()
+    #                     clipboard.setText(item.content)
+    #
+    #                     # 显示提示消息
+    #                     # QMessageBox.information(
+    #                     #     self,
+    #                     #     "复制成功",
+    #                     #     f"已将收藏内容复制到剪贴板",
+    #                     #     QMessageBox.StandardButton.Ok
+    #                     # )
+    #                     break
+    #     super().mouseDoubleClickEvent(event)
 
     def show_context_menu(self, position):
         """显示右键菜单"""

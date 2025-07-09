@@ -135,7 +135,7 @@ class ClipboardGUI(QMainWindow):
         self.list_widget = DraggableListWidget()
         self.list_widget.setStyleSheet(PAST_STYLE)
         self.list_widget.itemClicked.connect(self.show_item_content)  # 添加点击事件处理
-        self.list_widget.itemDoubleClicked.connect(self.copy_item_to_clipboard)
+        self.list_widget.itemDoubleClicked.connect(self.copy_from_clipboard_items)
         self.list_widget.installEventFilter(self)  # 为列表控件添加事件过滤器
         clipboard_layout.addWidget(self.list_widget)
 
@@ -176,6 +176,7 @@ class ClipboardGUI(QMainWindow):
         self.favorites_list.setStyleSheet(FAVORITES_STYLE)  # 使用新的样式
         right_layout.addWidget(self.favorites_list)
         self.favorites_list.itemClicked.connect(self.show_favorite_content)
+        self.favorites_list.itemDoubleClicked.connect(self.copy_from_favorite)
         # 添加到中间布局
         middle_layout.addWidget(clipboard_container, 7)
         middle_layout.addWidget(right_container, 3)
@@ -202,15 +203,26 @@ class ClipboardGUI(QMainWindow):
         self.move(x, y)
         self.update_favorites()
 
-    def copy_item_to_clipboard(self, item, copy_only=True):
+    def copy_item_to_clipboard(self, item, clipboard_items):
         item_id = item.data(Qt.ItemDataRole.UserRole)
         clipboard = QApplication.clipboard()
 
         # 临时断开剪贴板信号连接，避免重复提示
+        """
+        防止递归触发 on_clipboard_change
+            当调用 clipboard.setText() 或 setPixmap() 时，剪贴板内容变化会触发 QClipboard.dataChanged 信号。
+            如果其他地方（比如 self.calculator）监听了这个信号（例如绑定到 on_clipboard_change 方法），可能会重复处理剪贴板更新，甚至导致无限循环。
+        避免重复提示或重复操作
+            例如，on_clipboard_change 可能会显示“剪贴板已更新”的提示，但此时是 代码主动修改剪贴板，而非用户操作，不需要额外提示。
+            断开信号后，可以 手动控制何时触发后续逻辑（比如通过直接调用 self.calculator.on_clipboard_change()）。
+        性能优化
+            如果剪贴板信号绑定了复杂的逻辑，临时屏蔽信号可以减少不必要的计算。
+        """
         clipboard.blockSignals(True)
 
         # 获取并复制内容
-        for clipboard_item in self.clipboard_manager.items:
+        # for clipboard_item in self.clipboard_manager.items:
+        for clipboard_item in clipboard_items:
             if clipboard_item.id == item_id:
                 if clipboard_item.content_type == "text":
                     clipboard.setText(clipboard_item.content)
@@ -235,7 +247,7 @@ class ClipboardGUI(QMainWindow):
         clipboard.blockSignals(False)
 
         # 手动更新计算器显示
-        if copy_only and hasattr(self, 'calculator'):
+        if hasattr(self, 'calculator'):
             self.calculator.on_clipboard_change()
 
         def show_toast_async():
@@ -342,66 +354,6 @@ class ClipboardGUI(QMainWindow):
             list_item.setData(Qt.ItemDataRole.UserRole, item.id)
             self.list_widget.addItem(list_item)
 
-    # def show_context_menu(self, position):
-    #     menu = QMenu()
-    #     item = self.list_widget.itemAt(position)
-    #     if item:
-    #         item_id = item.data(Qt.ItemDataRole.UserRole)
-    #
-    #         copy_action = QAction("复制", self)
-    #         copy_action.triggered.connect(lambda: self.copy_item(item_id))
-    #
-    #         pin_action = QAction("置顶", self)
-    #         pin_action.triggered.connect(lambda: self.pin_item(item_id))
-    #
-    #         add_tag_action = QAction("添加标签", self)
-    #         add_tag_action.triggered.connect(lambda: self.add_tag(item_id))
-    #
-    #         menu.addAction(copy_action)
-    #         menu.addAction(pin_action)
-    #         menu.addAction(add_tag_action)
-    #
-    #         menu.exec(self.list_widget.mapToGlobal(position))
-    #
-    # def copy_item(self, item_id, copy_only=True):
-    #     for item in self.clipboard_manager.items:
-    #         if item.id == item_id:
-    #             clipboard = QApplication.clipboard()
-    #             # 临时断开剪贴板信号连接，避免重复提示
-    #             clipboard.blockSignals(True)
-    #
-    #             if item.content_type == "text":
-    #                 clipboard.setText(item.content)
-    #             elif item.content_type == "image":
-    #                 try:
-    #                     img_data = base64.b64decode(item.content)
-    #                     pixmap = QPixmap()
-    #                     pixmap.loadFromData(img_data)
-    #                     clipboard.setPixmap(pixmap)
-    #                 except Exception as e:
-    #                     print(f"复制图片时出错: {str(e)}")
-    #             elif item.content_type == "url":
-    #                 clipboard.setText(item.content)
-    #             elif item.content_type == "file-promise":
-    #                 clipboard.setText(item.content)
-    #             elif item.content_type == "binary":
-    #                 # 二进制数据可能无法直接复制
-    #                 print("无法复制二进制数据")
-    #
-    #             # 恢复信号连接
-    #             clipboard.blockSignals(False)
-    #
-    #             # 手动更新计算器显示
-    #             if copy_only and hasattr(self, 'calculator'):
-    #                 self.calculator.on_clipboard_change()
-    #
-    #             # 手动显示提示
-    #             # from ui.toast import ToastNotification
-    #             # toast = ToastNotification("复制成功", self, 3000)
-    #             # toast.show_toast()
-    #             self.show_copy_success_toast()
-    #             break
-
     def pin_item(self, item_id):
         self.clipboard_manager.pin_item(item_id)
         self.update_list()
@@ -476,17 +428,6 @@ class ClipboardGUI(QMainWindow):
             self.showMaximized()
             # self.title_bar.max_button.setText("□")
 
-    # def mousePressEvent(self, event):
-    #     """处理鼠标按下事件"""
-    #     if event.button() == Qt.MouseButton.LeftButton:
-    #         # 双击标题栏最大化
-    #         if event.position().y() <= self.title_bar.height():
-    #             if event.timestamp() - getattr(self, '_last_click', 0) < QApplication.doubleClickInterval():
-    #                 self.toggle_maximize()
-    #             self._last_click = event.timestamp()
-    #         self.old_pos = event.globalPosition().toPoint()
-
-    # 添加以下方法来处理窗口大小调整
     def resizeEvent(self, event):
         """处理窗口大小调整事件"""
         super().resizeEvent(event)
@@ -510,17 +451,6 @@ class ClipboardGUI(QMainWindow):
 
     def show_favorite_content(self, item: QListWidgetItem):
         """显示收藏项的内容"""
-        # item_id = item.data(Qt.ItemDataRole.UserRole)
-        # for clipboard_item in self.clipboard_manager.favorite_items:
-        #     if clipboard_item.id == item_id:
-        #         print(f'select item {clipboard_item.content_type} {clipboard_item.content}')
-        #         if clipboard_item.content_type == "text":
-        #             self.calculator.result_display.setPlainText(clipboard_item.content)
-        #         elif clipboard_item.content_type == "image":
-        #             self.calculator.result_display.setPlainText("[图片内容]")
-        #         else:
-        #             self.calculator.result_display.setPlainText(f"[{clipboard_item.content_type}]")
-        #         break
         item_id = item.data(Qt.ItemDataRole.UserRole)
         for favorite_item in self.clipboard_manager.favorite_items:
             if favorite_item.id == item_id:
@@ -548,7 +478,14 @@ class ClipboardGUI(QMainWindow):
                 # 当在列表中按下回车键时，复制当前选中项并隐藏窗口
                 current_item = self.list_widget.currentItem()
                 if current_item:
-                    self.copy_item_to_clipboard(current_item, copy_only=True)
+                    self.copy_from_clipboard_items(current_item)
                     self.hideToBackground()  # 隐藏窗口
                 return True
         return super().eventFilter(obj, event)
+
+    def copy_from_clipboard_items(self, item):
+        self.copy_item_to_clipboard(item, self.clipboard_manager.items)
+
+    def copy_from_favorite(self, item):
+        """处理收藏区域双击事件"""
+        self.copy_item_to_clipboard(item, self.clipboard_manager.favorite_items)
