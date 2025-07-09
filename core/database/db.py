@@ -47,6 +47,16 @@ class DB:
                 );
             """)
             conn.execute("""
+                CREATE TABLE IF NOT EXISTS favorite_items (
+                    id INTEGER PRIMARY KEY,
+                    content TEXT NOT NULL,
+                    content_type TEXT NOT NULL,
+                    timestamp TEXT NOT NULL,
+                    tags TEXT,
+                    pinned INTEGER DEFAULT 0
+                );
+            """)
+            conn.execute("""
                 CREATE TABLE IF NOT EXISTS two_factor_secrets (
                     id INTEGER PRIMARY KEY,
                     name TEXT NOT NULL,
@@ -136,22 +146,57 @@ class DB:
         with sqlite3.connect(self.db_path) as conn:
             conn.execute("DELETE FROM clipboard_items WHERE id=?", (item_id,))
 
-    def remove_favorite_by_tag(self, tag):
+    def save_favorite(self, item_id, tag):
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute("""
+                INSERT INTO favorite_items 
+                (content, content_type, timestamp, tags, pinned)
+                select content, content_type, timestamp, ?, pinned
+                from clipboard_items WHERE id = ?
+            """, (
+                json.dumps(tag), item_id
+            ))
+
+    def load_favorites(self) -> list:
+        with sqlite3.connect(self.db_path) as conn:
+            cursor = conn.execute("""
+                SELECT * FROM favorite_items 
+                ORDER BY timestamp DESC
+            """)
+            items = []
+            for row in cursor.fetchall():
+                items.append(ClipboardItem(
+                    id=row[0],
+                    content=row[1],
+                    content_type=row[2],
+                    timestamp=datetime.fromisoformat(row[3]),
+                    tags=json.loads(row[4]) if row[4] else [],
+                    pinned=bool(row[5])
+                ))
+            return items
+
+    def remove_favorite_by_id(self, item_id):
         """通过标签删除收藏项"""
         with sqlite3.connect(self.db_path) as conn:
-            cursor = conn.cursor()
-            cursor.execute("UPDATE clipboard_items SET tags='' WHERE tags=?", (tag,))
-            conn.commit()
+            conn.execute("""
+                DELETE FROM favorite_items 
+                WHERE id = ?
+            """, item_id)
 
-    def update_favorite_tag(self, old_tag, new_tag):
+    def update_favorite_tag_by_id(self, old_tag, new_tag):
         """更新收藏标签"""
         with sqlite3.connect(self.db_path) as conn:
-            items = self.load_items()
-            for item in items:
-                if old_tag in item.tags:
-                    item.tags.remove(old_tag)
-                    item.tags.append(new_tag)
-                    self.update_item(item)
+            conn.execute("""
+                UPDATE favorite_items
+                SET tags = json_replace(
+                    tags,
+                    json_each.value = CASE 
+                        WHEN json_each.value = ? THEN ? 
+                        ELSE json_each.value 
+                    END
+                )
+                WHERE json_contains(tags, ?)
+            """, (old_tag, new_tag, old_tag))
 
     def save_code(self, code: TwoFactorSecret):
         with sqlite3.connect(self.db_path) as conn:

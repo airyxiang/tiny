@@ -15,6 +15,7 @@ class ClipboardManager(QObject):
         super().__init__()
         self.max_items = max_items
         self.items = []
+        self.favorite_items = []
         self.db = DB()
 
         # 检查 macOS 权限
@@ -132,7 +133,7 @@ class ClipboardManager(QObject):
                                 content = f"{num:.10f}".rstrip('0').rstrip('.')
                         except ValueError:
                             pass
-                        
+
                         item = ClipboardItem(content=content, content_type="text")
                 except Exception as e:
                     print(f"处理文本数据出错: {str(e)}")
@@ -199,6 +200,7 @@ class ClipboardManager(QObject):
     def _load_from_db(self):
         """从数据库加载所有剪贴板内容"""
         self.items = self.db.load_items()
+        self.favorite_items = self.db.load_favorites()
 
     def _save_to_db(self, item):
         """保存新的剪贴板内容到数据库"""
@@ -238,11 +240,11 @@ class ClipboardManager(QObject):
         for item in self.items:
             if item.id == item_id:
                 # if tag not in item.tags:
-                    # item.tags.append(tag)
+                # item.tags.append(tag)
                 item.tags = tag
                 self.db.update_item(item)
                 # break
-            
+
     def _check_macos_permissions(self):
         """检查 macOS 剪贴板权限"""
         try:
@@ -256,11 +258,11 @@ class ClipboardManager(QObject):
                 "请在系统偏好设置中允许应用访问剪贴板。\n"
                 "路径：系统偏好设置 -> 安全性与隐私 -> 隐私 -> 剪贴板"
             )
-    
+
     # 暂时用不到
-    def remove_favorite_by_tag(self, tag):
+    def remove_favorite(self, item_id):
         """通过标签删除收藏项"""
-        self.db.remove_favorite_by_tag(tag)
+        self.db.remove_favorite_by_id(item_id)
         # 更新内存中的数据
         self._load_from_db()
 
@@ -270,15 +272,13 @@ class ClipboardManager(QObject):
             item_id: 要更新的项目ID
             new_tag: 新的标签内容
         """
-        print(new_tag)
-        for item in self.items:
-            print(f'item_id {item_id}, itemid {item.id}')
-            if item.id == item_id:
-                print(1)
-                item.tags = new_tag
-                self._update_in_db(item)
-                break
-        # 不需要重新加载数据库，因为我们已经更新了内存中的数据
+        # for item in self.items:
+        #     print(f'item_id {item_id}, itemid {item.id}')
+        #     if item.id == item_id:
+        #         item.tags = new_tag
+        #         self._update_in_db(item)
+        #         break
+        self.db.update_favorite_tag_by_id(item_id, new_tag)
         self._load_from_db()
 
     def _check_macos_permissions(self):

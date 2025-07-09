@@ -172,7 +172,6 @@ class ClipboardGUI(QMainWindow):
         favorites_label.setStyleSheet("color: white;")
         right_layout.addWidget(favorites_label)
 
-        # 修改这部分代码
         self.favorites_list = FavoritesList(self.clipboard_manager, self)
         self.favorites_list.setStyleSheet(FAVORITES_STYLE)  # 使用新的样式
         right_layout.addWidget(self.favorites_list)
@@ -434,7 +433,6 @@ class ClipboardGUI(QMainWindow):
         item_id = item.data(Qt.ItemDataRole.UserRole)
         for clipboard_item in self.clipboard_manager.items:
             if clipboard_item.id == item_id:
-                # 修改这里，传递内容类型
                 self.calculator.update_from_clipboard(clipboard_item.content, clipboard_item.content_type)
                 break
 
@@ -498,7 +496,7 @@ class ClipboardGUI(QMainWindow):
 
     def update_favorites(self):
         self.favorites_list.clear()
-        for item in self.clipboard_manager.items:
+        for item in self.clipboard_manager.favorite_items:
             # 只显示有标签的项
             if item.tags:  # 因为现在tags是单个字符串而不是列表
                 favorite_item = QListWidgetItem()
@@ -510,17 +508,23 @@ class ClipboardGUI(QMainWindow):
                 favorite_item.setData(Qt.ItemDataRole.UserRole, item.id)
                 self.favorites_list.addItem(favorite_item)
 
-    def show_favorite_content(self, item):
+    def show_favorite_content(self, item: QListWidgetItem):
         """显示收藏项的内容"""
+        # item_id = item.data(Qt.ItemDataRole.UserRole)
+        # for clipboard_item in self.clipboard_manager.favorite_items:
+        #     if clipboard_item.id == item_id:
+        #         print(f'select item {clipboard_item.content_type} {clipboard_item.content}')
+        #         if clipboard_item.content_type == "text":
+        #             self.calculator.result_display.setPlainText(clipboard_item.content)
+        #         elif clipboard_item.content_type == "image":
+        #             self.calculator.result_display.setPlainText("[图片内容]")
+        #         else:
+        #             self.calculator.result_display.setPlainText(f"[{clipboard_item.content_type}]")
+        #         break
         item_id = item.data(Qt.ItemDataRole.UserRole)
-        for clipboard_item in self.clipboard_manager.items:
-            if clipboard_item.id == item_id:
-                if clipboard_item.content_type == "text":
-                    self.calculator.result_display.setPlainText(clipboard_item.content)
-                elif clipboard_item.content_type == "image":
-                    self.calculator.result_display.setPlainText("[图片内容]")
-                else:
-                    self.calculator.result_display.setPlainText(f"[{clipboard_item.content_type}]")
+        for favorite_item in self.clipboard_manager.favorite_items:
+            if favorite_item.id == item_id:
+                self.calculator.update_from_clipboard(favorite_item.content, favorite_item.content_type)
                 break
 
     def show_copy_success_toast(self):
