@@ -175,28 +175,22 @@ class DB:
                 ))
             return items
 
-    def remove_favorite_by_id(self, item_id):
+    def remove_favorite(self, item_id):
         """通过标签删除收藏项"""
         with sqlite3.connect(self.db_path) as conn:
             conn.execute("""
                 DELETE FROM favorite_items 
                 WHERE id = ?
-            """, item_id)
+            """, (item_id,))
 
-    def update_favorite_tag_by_id(self, old_tag, new_tag):
+    def update_favorite_tag_by_id(self, item_id, new_tag):
         """更新收藏标签"""
         with sqlite3.connect(self.db_path) as conn:
             conn.execute("""
                 UPDATE favorite_items
-                SET tags = json_replace(
-                    tags,
-                    json_each.value = CASE 
-                        WHEN json_each.value = ? THEN ? 
-                        ELSE json_each.value 
-                    END
-                )
-                WHERE json_contains(tags, ?)
-            """, (old_tag, new_tag, old_tag))
+                SET tags = ?
+                WHERE id = ?
+            """, (json.dumps(new_tag), item_id))
 
     def save_code(self, code: TwoFactorSecret):
         with sqlite3.connect(self.db_path) as conn:

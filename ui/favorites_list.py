@@ -72,53 +72,6 @@ class FavoritesList(QListWidget):
         else:
             event.ignore()
 
-    # def mouseMoveEvent(self, event):
-    #     if event.buttons() == Qt.MouseButton.LeftButton:
-    #         # 获取当前选中的项目
-    #         current_item = self.currentItem()
-    #         if current_item:
-    #             # 开始拖拽
-    #             super().mouseMoveEvent(event)
-    #     else:
-    #         super().mouseMoveEvent(event)
-
-    # def mouseReleaseEvent(self, event):
-    #     # 检查鼠标释放位置是否在列表区域外
-    #     if not self.rect().contains(event.pos()):
-    #         current_item = self.currentItem()
-    #         if current_item:
-    #             # 获取项目的文本（标签）
-    #             tag = current_item.text()
-    #             # 从收藏夹中移除
-    #             self.clipboard_manager.remove_favorite_by_tag(tag)
-    #             # 更新显示
-    #             self.window().update_favorites()
-    #     super().mouseReleaseEvent(event)
-
-    # def mouseDoubleClickEvent(self, event):
-    #     """处理双击事件"""
-    #     current_item = self.currentItem()
-    #     if current_item:
-    #         # 获取项目ID
-    #         item_id = current_item.data(Qt.ItemDataRole.UserRole)
-    #         if item_id:
-    #             # 从剪贴板管理器中获取内容
-    #             for item in self.clipboard_manager.db.load_favorites():
-    #                 if item.id == item_id:
-    #                     # 复制到剪贴板
-    #                     clipboard = QGuiApplication.clipboard()
-    #                     clipboard.setText(item.content)
-    #
-    #                     # 显示提示消息
-    #                     # QMessageBox.information(
-    #                     #     self,
-    #                     #     "复制成功",
-    #                     #     f"已将收藏内容复制到剪贴板",
-    #                     #     QMessageBox.StandardButton.Ok
-    #                     # )
-    #                     break
-    #     super().mouseDoubleClickEvent(event)
-
     def show_context_menu(self, position):
         """显示右键菜单"""
         current_item = self.currentItem()
@@ -133,20 +86,18 @@ class FavoritesList(QListWidget):
             action = menu.exec(self.mapToGlobal(position))
             # 获取项目ID
             item_id = current_item.data(Qt.ItemDataRole.UserRole)
-
             if action == remove_action:
                 # item_id = current_item.data(Qt.ItemDataRole.UserRole)
                 # 移除标签
-                self.clipboard_manager.db.remove_favorite(item_id)
+                self.clipboard_manager.remove_favorite_by_id(item_id)
                 # 从收藏列表中移除
-                self.takeItem(self.row(current_item))
+                # self.takeItem(self.row(current_item))
                 # 刷新显示
                 self.window().update_favorites()
 
             elif action == edit_action:
                 # 修改标签
                 tag = current_item.text()
-                print(f'tag is {tag}')
                 dialog = QInputDialog(self)
                 dialog.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.CustomizeWindowHint)
                 dialog.setLabelText('请输入新的标签（最多20字符）：')
@@ -157,5 +108,5 @@ class FavoritesList(QListWidget):
                 if dialog.exec() == QInputDialog.DialogCode.Accepted:
                     new_tag = dialog.textValue()
                     if new_tag and len(new_tag) <= 20 and new_tag != tag:
-                        self.clipboard_manager.db.update_favorite_tag_by_id(item_id, new_tag)
+                        self.clipboard_manager.update_favorite_tag(item_id, new_tag)
                         self.window().update_favorites()

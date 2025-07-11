@@ -262,9 +262,9 @@ class ClipboardManager(QObject):
             )
 
     # 暂时用不到
-    def remove_favorite(self, item_id):
+    def remove_favorite_by_id(self, item_id):
         """通过标签删除收藏项"""
-        self.db.remove_favorite_by_id(item_id)
+        self.db.remove_favorite(item_id)
         # 更新内存中的数据
         self._load_from_db()
 
@@ -297,10 +297,10 @@ class ClipboardManager(QObject):
                 "路径：系统偏好设置 -> 安全性与隐私 -> 隐私 -> 剪贴板"
             )
 
-    def remove_tag(self, item_id):
-        """移除项目的标签"""
-        for item in self.items:
-            if item.id == item_id:
-                item.tags = None  # 将标签设置为None
-                self._update_in_db(item)  # 更新数据库
-                break
+    # def remove_tag(self, item_id):
+    #     """移除项目的标签"""
+    #     for item in self.items:
+    #         if item.id == item_id:
+    #             item.tags = None  # 将标签设置为None
+    #             self._update_in_db(item)  # 更新数据库
+    #             break
