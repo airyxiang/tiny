@@ -325,3 +325,21 @@ DIALOG_STYLE = """
         background: rgba(255, 255, 255, 70);
     }
 """
+
+RIGHT_BUTTON_MENU = """
+    QMenu {
+        background-color: #f5f5f5;  /* 背景颜色 */
+        border: 1px solid #ccc;    /* 边框 */
+        padding: 5px;               /* 内边距 */
+    }
+    QMenu::item {
+        padding: 5px 20px;          /* 菜单项内边距 */
+        color: #333;                /* 文字颜色 */
+    }
+    QMenu::item:selected {
+        background-color: #e0e0e0;  /* 选中项背景色 */
+    }
+    QMenu::item:disabled {
+        color: #999;                /* 禁用项文字颜色 */
+    }
+"""

@@ -1,7 +1,7 @@
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QListWidget, QInputDialog, QMenu, QMessageBox
 
-from .styles import DIALOG_STYLE  # 添加这行导入
+from .styles import DIALOG_STYLE, RIGHT_BUTTON_MENU  # 添加这行导入
 
 
 class FavoritesList(QListWidget):
@@ -77,14 +77,10 @@ class FavoritesList(QListWidget):
         current_item = self.currentItem()
         if current_item:
             menu = QMenu(self)
-
-            # 添加菜单项
+            menu.setStyleSheet(RIGHT_BUTTON_MENU)
             edit_action = menu.addAction("修改标签")
             remove_action = menu.addAction("取消收藏")
-
-            # 显示菜单并获取选择的动作
             action = menu.exec(self.mapToGlobal(position))
-            # 获取项目ID
             item_id = current_item.data(Qt.ItemDataRole.UserRole)
             if action == remove_action:
                 # item_id = current_item.data(Qt.ItemDataRole.UserRole)
@@ -110,3 +106,9 @@ class FavoritesList(QListWidget):
                     if new_tag and len(new_tag) <= 20 and new_tag != tag:
                         self.clipboard_manager.update_favorite_tag(item_id, new_tag)
                         self.window().update_favorites()
+                    else:
+                        alert = QMessageBox()
+                        if not new_tag:
+                            alert.warning(self, "Warning", "输入不能为空")
+                        elif len(new_tag) > 20:
+                            alert.warning(self, "Warning", "标签太长")
