@@ -67,7 +67,11 @@ class FavoritesList(QListWidget):
                     self.clipboard_manager.add_favorite(item_id, tag)
                     self.window().update_favorites()
                 else:
-                    QMessageBox.warning(self, '错误', '标签长度应在1到20个字符之间。')
+                    alert = QMessageBox()
+                    if not tag:
+                        alert.warning(self, "错误", "输入不能为空")
+                    elif len(tag) > 20:
+                        alert.warning(self, '错误', '标签长度应在1到20个字符之间。')
             event.acceptProposedAction()
         else:
             event.ignore()
@@ -109,6 +113,6 @@ class FavoritesList(QListWidget):
                     else:
                         alert = QMessageBox()
                         if not new_tag:
-                            alert.warning(self, "Warning", "输入不能为空")
+                            alert.warning(self, "错误", "输入不能为空")
                         elif len(new_tag) > 20:
-                            alert.warning(self, "Warning", "标签太长")
+                            alert.warning(self, '错误', '标签长度应在1到20个字符之间。')
