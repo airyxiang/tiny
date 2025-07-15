@@ -304,3 +304,6 @@ class ClipboardManager(QObject):
     #             item.tags = None  # 将标签设置为None
     #             self._update_in_db(item)  # 更新数据库
     #             break
+
+    def add_mfa_code(self, name, secret, issuer):
+        self.db.add_code(name, secret, issuer)

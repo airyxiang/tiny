@@ -3,8 +3,6 @@
 /.eggs/
 /nohup.out
 /instance/
-core/clipboard/__pycache__/
-ui/__pycache__/
-configuration/__pycache__/
 dev_start.sh
 /logs/
+__pycache__/

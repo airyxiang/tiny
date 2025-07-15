@@ -3,13 +3,14 @@ import base64
 from PyQt6.QtCore import Qt, QSize, QEvent, QTimer
 from PyQt6.QtGui import QPixmap, QIcon, QKeySequence, QShortcut
 from PyQt6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QApplication, QLineEdit, QHBoxLayout, QLabel, \
-    QScrollArea, QGridLayout, QFrame, QListWidgetItem, QInputDialog
+    QScrollArea, QGridLayout, QFrame, QListWidgetItem, QInputDialog, QPushButton, QFormLayout, QDialog, \
+    QDialogButtonBox, QMessageBox
 
 from .calculator import CalculatorWidget
 from .favorites_list import FavoritesList
 from .list_widgets import DraggableListWidget
 from .styles import TITLE_BAR_STYLE, SEARCH_STYLE, PAST_STYLE, SCROLL_STYLE, MFA_STYLE, BACKGROUND_STYLE, \
-    BACKGROUND_FRAME_STYLE, CALCULATOR_STYLE, CODE_DISPLAY, FAVORITES_STYLE
+    BACKGROUND_FRAME_STYLE, CALCULATOR_STYLE, CODE_DISPLAY, FAVORITES_STYLE, DIALOG_STYLE
 from .title import CustomTitleBar
 
 
@@ -148,7 +149,29 @@ class ClipboardGUI(QMainWindow):
         # MFA 区域
         mfa_label = QLabel("MFA")
         mfa_label.setStyleSheet("color: white;")
-        right_layout.addWidget(mfa_label)
+
+        mfa_header_layout = QHBoxLayout()
+        mfa_header_layout.setContentsMargins(0, 0, 0, 0)
+        mfa_header_layout.addWidget(mfa_label)
+
+        self.add_mfa_button = QPushButton("+")
+        self.add_mfa_button.setStyleSheet("""
+                    QPushButton {
+                        color: white;
+                        background: transparent;
+                        border-radius: 3px;
+                        padding: 0px 3px;
+                    }
+                    QPushButton:hover {
+                        background: rgba(255, 255, 255, 0.1);
+                    }
+                """)
+        self.add_mfa_button.setFixedSize(20, 20)
+        self.add_mfa_button.clicked.connect(self.add_mfa_code)
+        mfa_header_layout.addStretch()
+        mfa_header_layout.addWidget(self.add_mfa_button)
+
+        right_layout.addLayout(mfa_header_layout)
 
         # 创建滚动区域
         scroll_area = QScrollArea()
@@ -174,9 +197,10 @@ class ClipboardGUI(QMainWindow):
 
         self.favorites_list = FavoritesList(self.clipboard_manager, self)
         self.favorites_list.setStyleSheet(FAVORITES_STYLE)  # 使用新的样式
-        right_layout.addWidget(self.favorites_list)
         self.favorites_list.itemClicked.connect(self.show_favorite_content)
         self.favorites_list.itemDoubleClicked.connect(self.copy_from_favorite)
+        right_layout.addWidget(self.favorites_list)
+
         # 添加到中间布局
         middle_layout.addWidget(clipboard_container, 7)
         middle_layout.addWidget(right_container, 3)
@@ -485,3 +509,52 @@ class ClipboardGUI(QMainWindow):
     def copy_from_favorite(self, item):
         """处理收藏区域双击事件"""
         self.copy_item_to_clipboard(item, self.clipboard_manager.favorite_items)
+
+    def add_mfa_code(self):
+        """Show dialog to add new MFA code"""
+        dialog = QDialog(self)
+        dialog.setWindowTitle("添加MFA")
+        dialog.setMinimumWidth(300)
+        dialog.setStyleSheet(DIALOG_STYLE)
+
+        layout = QFormLayout(dialog)
+
+        # Add input fields
+        issuer_input = QLineEdit()
+        issuer_input.setPlaceholderText("")
+        name_input = QLineEdit()
+        name_input.setPlaceholderText("名称")
+        secret_input = QLineEdit()
+        secret_input.setPlaceholderText("Secret")
+
+        layout.setAlignment(Qt.AlignmentFlag.AlignLeft)
+        layout.addRow("Issuer:", issuer_input)
+        layout.addRow("Secret:", secret_input)
+        layout.addRow("Name:", name_input)
+
+        button_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        button_box.accepted.connect(dialog.accept)
+        button_box.rejected.connect(dialog.reject)
+        layout.addRow(button_box)
+
+        def validate_and_accept():
+            if not issuer_input.text().strip() or not secret_input.text().strip():
+                QMessageBox.warning(self, "错误", "请输入正确的值")
+                return
+            dialog.accept()
+
+        button_box.accepted.disconnect()
+        button_box.accepted.connect(validate_and_accept)
+
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            issuer = issuer_input.text().strip()
+            secret = secret_input.text().strip()
+            name = name_input.text().strip() if name_input.text().strip() else issuer
+
+            try:
+                from core.mfa import MFAService
+                self.clipboard_manager.add_mfa_code(name, issuer, secret)
+                self.update_mfa_codes()  # Refresh the display
+                QMessageBox.information(self, "Success", "MFA code added successfully")
+            except Exception as e:
+                QMessageBox.critical(self, "Error", f"Failed to add MFA code: {str(e)}")

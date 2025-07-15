@@ -204,6 +204,18 @@ class DB:
                 code.issuer
             ))
 
+    def add_code(self, name, secret, issuer):
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute("""
+                INSERT INTO two_factor_secrets
+                (name, secret, issuer)
+                VALUES (?,?,?)
+            """, (
+                name,
+                secret,
+                issuer
+            ))
+
     def remove_code(self, code_id):
         with sqlite3.connect(self.db_path) as conn:
             conn.execute("DELETE FROM two_factor_secrets WHERE id=?", (code_id,))
