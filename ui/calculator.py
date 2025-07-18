@@ -1,7 +1,10 @@
 import base64
-from PyQt6.QtCore import Qt, QTimer, QSize
+
+from PyQt6.QtCore import Qt, QSize
 from PyQt6.QtGui import QIcon, QPixmap, QImage
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLineEdit, QLabel, QPushButton, QGridLayout, QComboBox, QPlainTextEdit, QApplication
+from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLineEdit, QLabel, QPushButton, QGridLayout, \
+    QPlainTextEdit, QApplication
+
 from ui.editor import CodeEditor
 from ui.styles import CONVERSION_STYLE, SMALL_BUTTON_STYLE, INPUT_STYLE
 
@@ -14,7 +17,7 @@ class CalculatorWidget(QWidget):
         self.clipboard = QApplication.clipboard()
         # 移除这行，因为已经在main.py中设置了全局监听
         # self.clipboard.dataChanged.connect(self.on_clipboard_change)
-        
+
         # 添加图片显示区域
         self.image_label = QLabel()
         self.image_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -197,21 +200,21 @@ class CalculatorWidget(QWidget):
         """显示图片"""
         if isinstance(pixmap, QImage):
             pixmap = QPixmap.fromImage(pixmap)
-            
+
         # 调整图片大小以适应显示区域
         max_width = self.result_display.width()
         max_height = self.result_display.height()
-        
+
         if pixmap.width() > max_width or pixmap.height() > max_height:
-            pixmap = pixmap.scaled(max_width, max_height, 
-                                  Qt.AspectRatioMode.KeepAspectRatio, 
-                                  Qt.TransformationMode.SmoothTransformation)
-        
+            pixmap = pixmap.scaled(max_width, max_height,
+                                   Qt.AspectRatioMode.KeepAspectRatio,
+                                   Qt.TransformationMode.SmoothTransformation)
+
         # 显示图片
         self.image_label.setPixmap(pixmap)
         self.image_label.show()
         self.result_display.hide()
-        
+
         # 确保图片标签已添加到布局中并设置正确的大小策略
         if self.image_label.parent() is None:
             # 找到result_display的父容器
@@ -224,7 +227,7 @@ class CalculatorWidget(QWidget):
                 self.image_label.setMaximumSize(self.result_display.maximumSize())
                 # 将图片标签添加到布局中
                 parent_widget.layout().addWidget(self.image_label)
-        
+
         # 确保图片标签与文本编辑器使用相同的几何布局
         self.image_label.setGeometry(self.result_display.geometry())
 

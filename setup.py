@@ -1,5 +1,6 @@
-from setuptools import setup
 import os
+
+from setuptools import setup
 
 APP = ['main.py']
 # Include the database file if it exists
@@ -24,7 +25,7 @@ OPTIONS = {
         'sys',
     ],
     'excludes': [
-        'test', 
+        'test',
         'tkinter',
         'setuptools._vendor',
         'pkg_resources._vendor',

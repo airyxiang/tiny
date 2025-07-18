@@ -16,14 +16,19 @@ A lightweight clipboard management tool that supports text and image management,
 ## Setup
 
 Clear cache first
+
 ```
 rm build dist
 ```
+
 Build mac app
+
 ```
 python setup.py py2app     
 ```
+
 Run app in a dev mode
+
 ```chatinput
 ./dev_start.sh 
 ```

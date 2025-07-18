@@ -6,7 +6,6 @@ from PyQt6.QtWidgets import QApplication, QSystemTrayIcon, QMenu
 
 from core.clipboard.manager import ClipboardManager
 from ui.main_window import ClipboardGUI
-from ui.toast import ToastNotification
 
 
 #
