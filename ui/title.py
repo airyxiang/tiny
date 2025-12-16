@@ -62,6 +62,10 @@ class CustomTitleBar(QWidget):
         self.pin_button.setCheckable(True)
         self.pin_button.setObjectName("pinButton")
 
+        # 设置按钮
+        self.settings_button = QPushButton("⚙️")
+        self.settings_button.setObjectName("settingsButton")
+
         # 布局排列
         layout.addWidget(self.close_button)
         layout.addWidget(self.min_button)
@@ -93,6 +97,7 @@ class CustomTitleBar(QWidget):
 
         layout.addWidget(self.opacity_slider)
         layout.addWidget(self.opacity_value)
+        layout.addWidget(self.settings_button)
         layout.addWidget(self.pin_button)
 
         # 信号连接
@@ -102,6 +107,7 @@ class CustomTitleBar(QWidget):
         self.close_button.clicked.connect(self.parent().close)
         self.max_button.clicked.connect(self.parent().toggle_maximize)  # 添加最大化按钮事件
         self.pin_button.clicked.connect(self.parent().toggle_window_top)
+        self.settings_button.clicked.connect(self.parent().open_settings)
 
         # 设置定时器更新时间戳
         self.timer = QTimer(self)
@@ -155,9 +161,17 @@ class CustomTitleBar(QWidget):
 
         request = QNetworkRequest(QUrl("https://api4.ipify.org?format=json"))
         reply = self.network_manager.get(request)
-        reply.finished.connect(lambda: self._on_ipify_finished(reply, request_id))
+        reply.setProperty("request_id", request_id)
+        reply.finished.connect(self._on_ipify_finished)
 
-    def _on_ipify_finished(self, reply: QNetworkReply, request_id: int) -> None:
+    def _on_ipify_finished(self) -> None:
+        reply = self.sender()
+        if not isinstance(reply, QNetworkReply):
+            self.public_ip_label.setText("IP: Unavailable")
+            self._public_ip_in_flight = False
+            return
+
+        request_id = reply.property("request_id")
         try:
             if request_id != self._public_ip_request_id:
                 return
@@ -176,9 +190,9 @@ class CustomTitleBar(QWidget):
 
             request = QNetworkRequest(QUrl(f"https://ipwho.is/{ip_address}"))
             country_reply = self.network_manager.get(request)
-            country_reply.finished.connect(
-                lambda: self._on_ipwhois_finished(country_reply, request_id, ip_address)
-            )
+            country_reply.setProperty("request_id", request_id)
+            country_reply.setProperty("ip_address", ip_address)
+            country_reply.finished.connect(self._on_ipwhois_finished)
         except Exception:
             logger.exception("Failed to fetch public IPv4")
             if request_id == self._public_ip_request_id:
@@ -187,7 +201,14 @@ class CustomTitleBar(QWidget):
         finally:
             reply.deleteLater()
 
-    def _on_ipwhois_finished(self, reply: QNetworkReply, request_id: int, ip_address: str) -> None:
+    def _on_ipwhois_finished(self) -> None:
+        reply = self.sender()
+        if not isinstance(reply, QNetworkReply):
+            self._public_ip_in_flight = False
+            return
+
+        request_id = reply.property("request_id")
+        ip_address = reply.property("ip_address") or ""
         try:
             if request_id != self._public_ip_request_id:
                 return

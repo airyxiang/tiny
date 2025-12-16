@@ -2,17 +2,17 @@ import base64
 import logging
 import sys
 
-from PyQt6.QtCore import Qt, QSize, QEvent, QTimer
-from PyQt6.QtGui import QPixmap, QIcon, QKeySequence, QShortcut
+from PyQt6.QtCore import Qt, QSize, QEvent, QTimer, QSignalBlocker
+from PyQt6.QtGui import QColor, QBrush, QPixmap, QIcon, QKeySequence, QShortcut
 from PyQt6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QApplication, QLineEdit, QHBoxLayout, QLabel, \
     QScrollArea, QGridLayout, QFrame, QListWidgetItem, QInputDialog, QPushButton, QFormLayout, QDialog, \
-    QDialogButtonBox, QMessageBox
+    QDialogButtonBox, QMessageBox, QSpinBox, QCheckBox
 
 from pynput.keyboard import Controller, Key
 
 from .calculator import CalculatorWidget
 from .favorites_list import FavoritesList
-from .list_widgets import DraggableListWidget
+from .list_widgets import ClipboardItemDelegate, DraggableListWidget
 from .styles import TITLE_BAR_STYLE, SEARCH_STYLE, PAST_STYLE, SCROLL_STYLE, MFA_STYLE, BACKGROUND_STYLE, \
     BACKGROUND_FRAME_STYLE, CALCULATOR_STYLE, CODE_DISPLAY, FAVORITES_STYLE, DIALOG_STYLE
 from .title import CustomTitleBar
@@ -28,6 +28,7 @@ class ClipboardGUI(QMainWindow):
         self.init_ui()
         self.old_pos = None
         self.is_top = False  # 初始化为非置顶状态
+        self.global_hotkey = None
 
         # 修改窗口标志，添加可调整大小的标志
         self.setWindowFlags(
@@ -45,6 +46,8 @@ class ClipboardGUI(QMainWindow):
         self.refresh_views()
 
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowMaximizeButtonHint)
+        if sys.platform == "darwin":
+            self.setWindowFlag(Qt.WindowType.Tool, True)
 
         # 添加本地快捷键 Command+W 响应最小化
         # self.shortcut_minimize = QShortcut(QKeySequence(MIN), self)
@@ -87,15 +90,217 @@ class ClipboardGUI(QMainWindow):
         else:
             self.show_and_activate()
 
+    def unregister_global_hotkey(self) -> None:
+        if self.global_hotkey is None:
+            return
+        self.global_hotkey.unregister()
+
     def toggle_window_top(self):
-        self.is_top = not self.is_top  # 切换状态
-        if self.is_top:
-            self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowStaysOnTopHint)
-            self.title_bar.pin_button.setStyleSheet(TITLE_BAR_STYLE)
+        self.is_top = not self.is_top
+        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, self.is_top)
+        self.setAttribute(Qt.WidgetAttribute.WA_AlwaysStackOnTop, self.is_top)
+        self.title_bar.pin_button.setChecked(self.is_top)
+        self.title_bar.pin_button.setStyleSheet(TITLE_BAR_STYLE)
+        self.show()
+        self.raise_()
+
+    def _get_item_base_color(self, content_type: str) -> QColor:
+        color_alpha = 210
+        palette = {
+            "text": QColor("#E8F0FE"),
+            "image": QColor("#E6F4EA"),
+            "url": QColor("#F3E8FD"),
+            "file-promise": QColor("#FEF3E2"),
+            "binary": QColor("#ECEFF1"),
+        }
+        color = palette.get(content_type, QColor("#ECEFF1"))
+        color.setAlpha(color_alpha)
+        return color
+
+    def _blend_colors(self, base: QColor, overlay: QColor, ratio: float) -> QColor:
+        clamped_ratio = max(0.0, min(1.0, ratio))
+        inv_ratio = 1.0 - clamped_ratio
+        blended = QColor(
+            int(base.red() * inv_ratio + overlay.red() * clamped_ratio),
+            int(base.green() * inv_ratio + overlay.green() * clamped_ratio),
+            int(base.blue() * inv_ratio + overlay.blue() * clamped_ratio),
+        )
+        blended.setAlpha(base.alpha())
+        return blended
+
+    def _get_item_background_brush(self, item) -> QBrush:
+        color = self._get_item_base_color(item.content_type)
+        if item.pinned:
+            pinned_tint = QColor("#FFF2CC")
+            pinned_tint.setAlpha(color.alpha())
+            color = self._blend_colors(color, pinned_tint, 0.25)
+        return QBrush(color)
+
+    def _on_filter_all_toggled(self, checked: bool) -> None:
+        if not checked:
+            if not any(cb.isChecked() for cb in self._type_filter_checkboxes):
+                blocker = QSignalBlocker(self.filter_all_checkbox)
+                self.filter_all_checkbox.setChecked(True)
+                del blocker
+            return
+
+        for checkbox in self._type_filter_checkboxes:
+            blocker = QSignalBlocker(checkbox)
+            checkbox.setChecked(False)
+            del blocker
+        self.refresh_views()
+
+    def _on_filter_specific_toggled(self, _checked: bool) -> None:
+        if any(cb.isChecked() for cb in self._type_filter_checkboxes):
+            blocker = QSignalBlocker(self.filter_all_checkbox)
+            self.filter_all_checkbox.setChecked(False)
+            del blocker
         else:
-            self.setWindowFlags(self.windowFlags() & ~Qt.WindowType.WindowStaysOnTopHint)
-            self.title_bar.pin_button.setStyleSheet(TITLE_BAR_STYLE)
-        self.show()  # 重新显示窗口
+            blocker = QSignalBlocker(self.filter_all_checkbox)
+            self.filter_all_checkbox.setChecked(True)
+            del blocker
+
+        self.refresh_views()
+
+    def _filter_clipboard_items_by_type(self, items):
+        if self.filter_all_checkbox.isChecked():
+            return items
+
+        allowed_types = set()
+        if self.filter_image_checkbox.isChecked():
+            allowed_types.add("image")
+        if self.filter_text_checkbox.isChecked():
+            allowed_types.add("text")
+        if self.filter_object_checkbox.isChecked():
+            allowed_types.update({"file-promise", "binary"})
+        if self.filter_link_checkbox.isChecked():
+            allowed_types.add("url")
+
+        return [item for item in items if item.content_type in allowed_types]
+
+    def open_settings(self) -> None:
+        dialog = QDialog(self)
+        dialog.setWindowTitle("设置")
+        dialog.setMinimumWidth(360)
+        dialog.setStyleSheet(DIALOG_STYLE)
+
+        layout = QFormLayout(dialog)
+
+        hotkey_input = QLineEdit()
+        hotkey_input.setPlaceholderText("例如：ctrl+alt+cmd+i")
+
+        stored_hotkey = self.clipboard_manager.db.get_setting("show_hotkey")
+        if stored_hotkey:
+            hotkey_input.setText(stored_hotkey)
+        else:
+            from configuration.hotkey import SHOW
+            hotkey_input.setText(SHOW)
+
+        max_items_input = QSpinBox()
+        max_items_input.setRange(10, 1000)
+        max_items_input.setValue(self.clipboard_manager.max_items)
+
+        stored_max_items = self.clipboard_manager.db.get_setting("max_items")
+        if stored_max_items:
+            max_items_input.setValue(int(stored_max_items))
+
+        layout.addRow("唤起快捷键:", hotkey_input)
+        layout.addRow("最大记录数:", max_items_input)
+
+        button_box = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok
+            | QDialogButtonBox.StandardButton.Cancel
+        )
+        button_box.accepted.connect(dialog.accept)
+        button_box.rejected.connect(dialog.reject)
+        layout.addRow(button_box)
+
+        def validate_and_accept() -> None:
+            if not hotkey_input.text().strip():
+                QMessageBox.warning(self, "错误", "快捷键不能为空")
+                return
+            dialog.accept()
+
+        button_box.accepted.disconnect()
+        button_box.accepted.connect(validate_and_accept)
+
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+
+        new_hotkey = hotkey_input.text().strip()
+        new_max_items = max_items_input.value()
+
+        max_items_saved = False
+        if stored_max_items is None or new_max_items != int(stored_max_items):
+            self.clipboard_manager.max_items = new_max_items
+            self.clipboard_manager.db.set_setting("max_items", str(new_max_items))
+            max_items_saved = True
+
+        if stored_hotkey is None:
+            from configuration.hotkey import SHOW
+            stored_hotkey = SHOW
+
+        hotkey_saved = False
+        hotkey_failed = False
+        if new_hotkey != stored_hotkey:
+            hotkey_updated = self._apply_global_hotkey(new_hotkey)
+            if hotkey_updated:
+                self.clipboard_manager.db.set_setting("show_hotkey", new_hotkey)
+                hotkey_saved = True
+            else:
+                hotkey_failed = True
+
+        if not max_items_saved and not hotkey_saved:
+            return
+
+        if hotkey_failed:
+            QMessageBox.information(
+                self,
+                "成功",
+                "最大记录数已保存；快捷键注册失败，已保持原快捷键",
+            )
+            return
+
+        QMessageBox.information(self, "成功", "设置已保存")
+
+    def _apply_global_hotkey(self, shortcut: str) -> bool:
+        if self.global_hotkey is None:
+            QMessageBox.warning(self, "错误", "快捷键尚未初始化")
+            return False
+
+        old_hotkey = self.global_hotkey
+        old_hotkey.unregister()
+
+        from core.hotkey import GlobalHotkey
+
+        new_hotkey = GlobalHotkey(shortcut, self)
+        new_hotkey.triggered.connect(self.toggle_visibility)
+        result = new_hotkey.register()
+        if result.success:
+            self.global_hotkey = new_hotkey
+            return True
+
+        old_result = old_hotkey.register()
+        if not old_result.success:
+            logger.error(
+                "Failed to re-register old global hotkey: %s",
+                old_result.error,
+            )
+        self.global_hotkey = old_hotkey
+
+        normalized = result.normalized_shortcut or "<unknown>"
+        QMessageBox.warning(
+            self,
+            "Hotkey registration failed",
+            "Global hotkey could not be registered.\n\n"
+            f"Shortcut: {shortcut}\n"
+            f"Normalized: {normalized}\n"
+            f"Error: {result.error}\n\n"
+            "On macOS, grant permissions in:\n"
+            "System Settings → Privacy & Security → Accessibility\n"
+            "and possibly Input Monitoring.",
+        )
+        return False
 
     def init_ui(self):
         # 设置窗口属性
@@ -133,10 +338,43 @@ class ClipboardGUI(QMainWindow):
 
         # 左侧剪贴板列表
         clipboard_container = QWidget()
-        clipboard_layout = QHBoxLayout(clipboard_container)
+        clipboard_layout = QVBoxLayout(clipboard_container)
+        clipboard_layout.setContentsMargins(0, 0, 0, 0)
+        clipboard_layout.setSpacing(10)
+
+        filter_container = QWidget()
+        filter_layout = QHBoxLayout(filter_container)
+        filter_layout.setContentsMargins(10, 6, 10, 6)
+        filter_layout.setSpacing(30)
+
+        self.filter_all_checkbox = QCheckBox("全部")
+        self.filter_image_checkbox = QCheckBox("图片")
+        self.filter_text_checkbox = QCheckBox("文本")
+        self.filter_object_checkbox = QCheckBox("对象")
+        self.filter_link_checkbox = QCheckBox("链接")
+
+        self.filter_all_checkbox.setChecked(True)
+        self._type_filter_checkboxes = [
+            self.filter_image_checkbox,
+            self.filter_text_checkbox,
+            self.filter_object_checkbox,
+            self.filter_link_checkbox,
+        ]
+
+        for checkbox in [self.filter_all_checkbox] + self._type_filter_checkboxes:
+            checkbox.setStyleSheet("color: white;")
+            filter_layout.addWidget(checkbox)
+        filter_layout.addStretch()
+
+        self.filter_all_checkbox.toggled.connect(self._on_filter_all_toggled)
+        for checkbox in self._type_filter_checkboxes:
+            checkbox.toggled.connect(self._on_filter_specific_toggled)
+
+        clipboard_layout.addWidget(filter_container)
 
         self.list_widget = DraggableListWidget()
         self.list_widget.setStyleSheet(PAST_STYLE)
+        self.list_widget.setItemDelegate(ClipboardItemDelegate(self.list_widget))
         self.list_widget.currentItemChanged.connect(self._on_clipboard_current_item_changed)
         self.list_widget.itemDoubleClicked.connect(self.copy_from_clipboard_items)
         self.list_widget.installEventFilter(self)  # 为列表控件添加事件过滤器
@@ -313,8 +551,7 @@ class ClipboardGUI(QMainWindow):
                 # 处理其他未知类型
                 list_item.setText(f"[{item.content_type}] 未知类型")
 
-            if item.pinned:
-                list_item.setBackground(Qt.GlobalColor.yellow)
+            list_item.setBackground(self._get_item_background_brush(item))
 
             list_item.setData(Qt.ItemDataRole.UserRole, item.id)
             self.list_widget.addItem(list_item)
@@ -472,7 +709,7 @@ class ClipboardGUI(QMainWindow):
     def refresh_views(self):
         query = self.search_input.text().strip().lower()
         if not query:
-            self.update_list()
+            self.update_list(self._filter_clipboard_items_by_type(self.clipboard_manager.items))
             self.update_favorites()
             return
 
@@ -480,6 +717,7 @@ class ClipboardGUI(QMainWindow):
             item for item in self.clipboard_manager.items
             if self._match_item_query(item, query)
         ]
+        filtered_clipboard = self._filter_clipboard_items_by_type(filtered_clipboard)
         filtered_favorites = [
             item for item in self.clipboard_manager.favorite_items
             if self._match_favorite_query(item, query)

@@ -70,7 +70,7 @@ PAST_STYLE = """
         padding: 5px;
     }
     QListWidget::item {
-        background: rgba(255, 255, 255, 180);
+        color: #1f1f1f;
         border-radius: 5px;
         margin: 3px;
         padding: 5px 10px;
@@ -270,6 +270,7 @@ FAVORITES_STYLE = """
     }
     QListWidget::item {
         background: rgba(255, 255, 255, 180);
+        color: #1f1f1f;
         border-radius: 5px;
         margin: 2px 5px;
         padding: 5px;

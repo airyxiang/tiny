@@ -3,6 +3,7 @@ import os
 import sqlite3
 import sys
 from datetime import datetime
+from typing import Optional
 
 from core.database.models import ClipboardItem, TwoFactorSecret
 
@@ -65,6 +66,34 @@ class DB:
                     create_at DATETIME DEFAULT CURRENT_TIMESTAMP
                 );
             """)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS app_settings (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                );
+            """)
+
+    def get_setting(self, key: str) -> Optional[str]:
+        with sqlite3.connect(self.db_path) as conn:
+            cursor = conn.execute(
+                "SELECT value FROM app_settings WHERE key = ?",
+                (key,),
+            )
+            row = cursor.fetchone()
+            if not row:
+                return None
+            return row[0]
+
+    def set_setting(self, key: str, value: str) -> None:
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute(
+                """
+                INSERT INTO app_settings (key, value)
+                VALUES (?, ?)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                """,
+                (key, value),
+            )
 
     def save_item(self, item):
         with sqlite3.connect(self.db_path) as conn:

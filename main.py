@@ -7,6 +7,7 @@ from PyQt6.QtWidgets import QApplication, QSystemTrayIcon, QMenu, QMessageBox
 
 from configuration.hotkey import SHOW
 from core.clipboard.manager import ClipboardManager
+from core.database.db import DB
 from core.hotkey import GlobalHotkey
 from ui.main_window import ClipboardGUI
 
@@ -16,7 +17,14 @@ def main():
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
 
-    clipboard_manager = ClipboardManager()
+    db = DB()
+    stored_max_items = db.get_setting("max_items")
+    max_items = int(stored_max_items) if stored_max_items else 100
+
+    stored_hotkey = db.get_setting("show_hotkey")
+    show_hotkey = stored_hotkey or SHOW
+
+    clipboard_manager = ClipboardManager(max_items=max_items)
     window = ClipboardGUI(clipboard_manager)
     # window.setOpacity(1)
     window.toggle_window_top()
@@ -48,17 +56,21 @@ def main():
     tray.show()
 
     # Register the global hotkey so the window can be summoned anywhere.
-    global_hotkey = GlobalHotkey(SHOW, window)
+    global_hotkey = GlobalHotkey(show_hotkey, window)
     global_hotkey.triggered.connect(window.toggle_visibility)
     result = global_hotkey.register()
     if not result.success:
-        logging.error("Failed to register global hotkey %s: %s", SHOW, result.error)
+        logging.error(
+            "Failed to register global hotkey %s: %s",
+            show_hotkey,
+            result.error,
+        )
         normalized = result.normalized_shortcut or "<unknown>"
         QMessageBox.warning(
             window,
             "Hotkey registration failed",
             "Global hotkey could not be registered.\n\n"
-            f"Shortcut: {SHOW}\n"
+            f"Shortcut: {show_hotkey}\n"
             f"Normalized: {normalized}\n"
             f"Error: {result.error}\n\n"
             "On macOS, grant permissions in:\n"
@@ -66,7 +78,8 @@ def main():
             "and possibly Input Monitoring.",
         )
 
-    app.aboutToQuit.connect(global_hotkey.unregister)
+    window.global_hotkey = global_hotkey
+    app.aboutToQuit.connect(window.unregister_global_hotkey)
 
     window.show()
     sys.exit(app.exec())

@@ -1,6 +1,6 @@
-from PyQt6.QtCore import Qt, QMimeData, QSize
-from PyQt6.QtGui import QDrag
-from PyQt6.QtWidgets import QListWidget
+from PyQt6.QtCore import Qt, QMimeData, QRectF, QSize
+from PyQt6.QtGui import QColor, QBrush, QDrag, QPainter, QPen, QPalette
+from PyQt6.QtWidgets import QListWidget, QStyledItemDelegate, QStyle, QStyleOptionViewItem
 
 
 class DraggableListWidget(QListWidget):
@@ -69,3 +69,58 @@ class DraggableListWidget(QListWidget):
                 item_height = max(self.fontMetrics().height(), self.iconSize().height()) + 20
 
             item.setSizeHint(QSize(item_width, item_height))
+
+
+class ClipboardItemDelegate(QStyledItemDelegate):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._radius = 6.0
+        self._margin = 2.0
+        self._selection_color = QColor("#0A84FF")
+        self._text_color = QColor("#1f1f1f")
+
+    def paint(self, painter, option, index) -> None:
+        style_option = QStyleOptionViewItem(option)
+        self.initStyleOption(style_option, index)
+        style_option.palette.setColor(QPalette.ColorRole.Text, self._text_color)
+        style_option.palette.setColor(QPalette.ColorRole.WindowText, self._text_color)
+
+        background = index.data(Qt.ItemDataRole.BackgroundRole)
+        if isinstance(background, QBrush):
+            brush = background
+        elif isinstance(background, QColor):
+            brush = QBrush(background)
+        else:
+            brush = QBrush(Qt.GlobalColor.transparent)
+
+        rect = QRectF(style_option.rect).adjusted(
+            self._margin,
+            self._margin,
+            -self._margin,
+            -self._margin,
+        )
+
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(brush)
+        painter.drawRoundedRect(rect, self._radius, self._radius)
+
+        if style_option.state & QStyle.StateFlag.State_Selected:
+            overlay = QColor(self._selection_color)
+            overlay.setAlpha(50)
+            painter.setBrush(overlay)
+            painter.drawRoundedRect(rect, self._radius, self._radius)
+
+            border = QPen(self._selection_color)
+            border.setWidth(2)
+            border.setCosmetic(True)
+            painter.setPen(border)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(rect, self._radius, self._radius)
+
+        painter.restore()
+
+        style_option.backgroundBrush = QBrush(Qt.GlobalColor.transparent)
+        style_option.state &= ~QStyle.StateFlag.State_Selected
+        super().paint(painter, style_option, index)
