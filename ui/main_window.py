@@ -1,11 +1,14 @@
-import logging
 import base64
+import logging
+import sys
 
 from PyQt6.QtCore import Qt, QSize, QEvent, QTimer
 from PyQt6.QtGui import QPixmap, QIcon, QKeySequence, QShortcut
 from PyQt6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QApplication, QLineEdit, QHBoxLayout, QLabel, \
     QScrollArea, QGridLayout, QFrame, QListWidgetItem, QInputDialog, QPushButton, QFormLayout, QDialog, \
     QDialogButtonBox, QMessageBox
+
+from pynput.keyboard import Controller, Key
 
 from .calculator import CalculatorWidget
 from .favorites_list import FavoritesList
@@ -39,7 +42,7 @@ class ClipboardGUI(QMainWindow):
 
         # 移除这行，因为已经在main.py中设置了全局监听
         # QApplication.instance().clipboard().dataChanged.connect(self.clipboard_manager._on_clipboard_change)
-        self.update_list()
+        self.refresh_views()
 
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowMaximizeButtonHint)
 
@@ -67,7 +70,6 @@ class ClipboardGUI(QMainWindow):
 
     def hideToBackground(self):
         """隐藏窗口但保持程序运行"""
-        self.setWindowState(self.windowState() | Qt.WindowState.WindowMinimized)
         self.hide()
 
     def show_and_activate(self):
@@ -76,6 +78,13 @@ class ClipboardGUI(QMainWindow):
         self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized | Qt.WindowState.WindowActive)
         self.raise_()
         self.activateWindow()
+        self.focus_search()
+
+    def toggle_visibility(self):
+        if self.isVisible():
+            self.hideToBackground()
+        else:
+            self.show_and_activate()
 
     def toggle_window_top(self):
         self.is_top = not self.is_top  # 切换状态
@@ -243,7 +252,8 @@ class ClipboardGUI(QMainWindow):
                 elif clipboard_item.content_type == "binary":
                     # 二进制数据可能无法直接复制
                     QMessageBox.warning(self, "错误", "无法复制二进制数据")
-                break
+                return clipboard_item
+        return None
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -262,9 +272,10 @@ class ClipboardGUI(QMainWindow):
         value = opacity / 100.0
         self.setWindowOpacity(value)
 
-    def update_list(self):
+    def update_list(self, items=None):
         self.list_widget.clear()
-        for item in self.clipboard_manager.items:
+        clipboard_items = items if items is not None else self.clipboard_manager.items
+        for item in clipboard_items:
             list_item = QListWidgetItem()
             if item.content_type == "text":
                 list_item.setText(item.content[:100] + "..." if len(item.content) > 100 else item.content)
@@ -308,40 +319,7 @@ class ClipboardGUI(QMainWindow):
             self.list_widget.addItem(list_item)
 
     def search_items(self):
-        query = self.search_input.text()
-        results = self.clipboard_manager.search(query)
-        self.list_widget.clear()
-        for item in results:
-            list_item = QListWidgetItem()
-            if item.content_type == "text":
-                list_item.setText(item.content[:100] + "..." if len(item.content) > 100 else item.content)
-            elif item.content_type == "image":
-                try:
-                    image_data = base64.b64decode(item.content)
-                    pixmap = QPixmap()
-                    pixmap.loadFromData(image_data)
-
-                    icon = QIcon(pixmap)
-                    list_item.setIcon(icon)
-                    list_item.setText("[图片]")
-                except Exception:
-                    logger.exception("Failed to render image list item")
-                    list_item.setText("[图片加载失败]")
-            elif item.content_type == "url":
-                list_item.setText("[URL] " + (item.content[:80] + "..." if len(item.content) > 80 else item.content))
-            elif item.content_type == "file-promise":
-                list_item.setText(
-                    "[文件] " + (item.content.split('/')[-1] if '/' in item.content else item.content[:80]))
-            elif item.content_type == "binary":
-                list_item.setText("[二进制数据]")
-            else:
-                list_item.setText(f"[{item.content_type}] 未知类型")
-
-            if item.pinned:
-                list_item.setBackground(Qt.GlobalColor.yellow)
-
-            list_item.setData(Qt.ItemDataRole.UserRole, item.id)
-            self.list_widget.addItem(list_item)
+        self.refresh_views()
 
     def pin_item(self, item_id):
         self.clipboard_manager.pin_item(item_id)
@@ -413,16 +391,17 @@ class ClipboardGUI(QMainWindow):
         self.background.setGeometry(0, 0, self.width(), self.height())
 
     def _on_clipboard_item_changed(self, item):
-        self.update_list()
+        self.refresh_views()
         try:
             self.calculator.update_from_clipboard(item.content, item.content_type)
         except Exception:
             logger.exception("Failed to update calculator from clipboard item")
         QTimer.singleShot(0, self.show_copy_success_toast)
 
-    def update_favorites(self):
+    def update_favorites(self, items=None):
         self.favorites_list.clear()
-        for item in self.clipboard_manager.favorite_items:
+        favorite_items = items if items is not None else self.clipboard_manager.favorite_items
+        for item in favorite_items:
             if item.tags:
                 favorite_item = QListWidgetItem()
                 display_text = f" {item.tags} "  # 添加空格以增加内边距效果
@@ -454,22 +433,77 @@ class ClipboardGUI(QMainWindow):
                 if self.list_widget.count() > 0:
                     self.list_widget.setCurrentRow(0)
                 return True
+            if event.key() == Qt.Key.Key_Up:
+                self.list_widget.setFocus()
+                if self.list_widget.count() > 0:
+                    self.list_widget.setCurrentRow(self.list_widget.count() - 1)
+                return True
         if obj == self.list_widget and event.type() == QEvent.Type.KeyPress:
             if event.key() == Qt.Key.Key_Return or event.key() == Qt.Key.Key_Enter:
-                # 当在列表中按下回车键时，复制当前选中项并隐藏窗口
+                # 当在列表中按下回车键时，复制并粘贴到唤起前的位置，然后隐藏窗口
                 current_item = self.list_widget.currentItem()
                 if current_item:
-                    self.copy_from_clipboard_items(current_item)
-                    self.hideToBackground()  # 隐藏窗口
+                    self.paste_from_clipboard_items(current_item)
                 return True
         return super().eventFilter(obj, event)
 
     def copy_from_clipboard_items(self, item):
         self.copy_item_to_clipboard(item, self.clipboard_manager.items)
 
+    def paste_from_clipboard_items(self, item):
+        clipboard_item = self.copy_item_to_clipboard(item, self.clipboard_manager.items)
+        if clipboard_item is None:
+            return
+
+        self.hideToBackground()
+        QTimer.singleShot(80, self._send_paste_keystroke)
+
     def copy_from_favorite(self, item):
         """处理收藏区域双击事件"""
         self.copy_item_to_clipboard(item, self.clipboard_manager.favorite_items)
+
+    def refresh_views(self):
+        query = self.search_input.text().strip().lower()
+        if not query:
+            self.update_list()
+            self.update_favorites()
+            return
+
+        filtered_clipboard = [
+            item for item in self.clipboard_manager.items
+            if self._match_item_query(item, query)
+        ]
+        filtered_favorites = [
+            item for item in self.clipboard_manager.favorite_items
+            if self._match_favorite_query(item, query)
+        ]
+        self.update_list(filtered_clipboard)
+        self.update_favorites(filtered_favorites)
+
+    def _match_item_query(self, item, query):
+        if item.content_type in {"text", "url", "file-promise"}:
+            if query in item.content.lower():
+                return True
+        if item.tags and query in str(item.tags).lower():
+            return True
+        return query in item.content_type.lower()
+
+    def _match_favorite_query(self, item, query):
+        if item.tags and query in str(item.tags).lower():
+            return True
+        if item.content_type in {"text", "url", "file-promise"}:
+            return query in item.content.lower()
+        return False
+
+    def _send_paste_keystroke(self):
+        try:
+            controller = Controller()
+            modifier = Key.cmd if sys.platform == "darwin" else Key.ctrl
+            with controller.pressed(modifier):
+                controller.press("v")
+                controller.release("v")
+        except Exception:
+            logger.exception("Failed to send paste keystroke")
 
     def add_mfa_code(self):
         """Show dialog to add new MFA code"""

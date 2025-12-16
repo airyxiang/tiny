@@ -1,6 +1,5 @@
-from PyQt6.QtCore import Qt, QTimer, QPoint, QEventLoop
+from PyQt6.QtCore import Qt, QTimer, QPoint
 from PyQt6.QtWidgets import QLabel, QWidget, QVBoxLayout, QApplication
-from PyQt6.QtGui import QColor
 
 
 class ToastNotification(QWidget):
@@ -63,11 +62,5 @@ class ToastNotification(QWidget):
         # 显示窗口
         self.show()
         self.raise_()  # 确保窗口在最前面
-        
-        # 使用事件循环来阻塞，确保窗口显示指定时间
-        loop = QEventLoop()
-        QTimer.singleShot(self.duration, loop.quit)
-        loop.exec()
-        
-        # 关闭窗口
-        self.close()
+
+        self.timer.start(self.duration)

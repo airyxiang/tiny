@@ -11,6 +11,7 @@ class HotkeyRegistrationResult:
     """Represents the outcome of attempting to register the hotkey."""
     success: bool
     error: Optional[str] = None
+    normalized_shortcut: Optional[str] = None
 
 
 class GlobalHotkey(QObject):
@@ -48,12 +49,20 @@ class GlobalHotkey(QObject):
         """Register the hotkey globally."""
         normalized = self._normalize_shortcut(self._shortcut)
         if not normalized:
-            return HotkeyRegistrationResult(False, "Empty shortcut definition")
+            return HotkeyRegistrationResult(
+                False,
+                "Empty shortcut definition",
+                normalized_shortcut=normalized,
+            )
 
         try:
             from pynput import keyboard
         except Exception as exc:  # pragma: no cover - import failure is logged
-            return HotkeyRegistrationResult(False, f"Unable to import pynput: {exc}")
+            return HotkeyRegistrationResult(
+                False,
+                f"Unable to import pynput: {exc}",
+                normalized_shortcut=normalized,
+            )
 
         try:
             self._listener = keyboard.GlobalHotKeys(
@@ -61,9 +70,13 @@ class GlobalHotkey(QObject):
             )
             self._listener.start()
         except Exception as exc:  # pragma: no cover - runtime error
-            return HotkeyRegistrationResult(False, f"Unable to register hotkey: {exc}")
+            return HotkeyRegistrationResult(
+                False,
+                f"Unable to register hotkey: {exc}",
+                normalized_shortcut=normalized,
+            )
 
-        return HotkeyRegistrationResult(True)
+        return HotkeyRegistrationResult(True, normalized_shortcut=normalized)
 
     def unregister(self) -> None:
         """Stop listening for the hotkey."""

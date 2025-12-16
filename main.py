@@ -3,7 +3,7 @@ import sys
 
 from PyQt6.QtCore import QTimer, Qt
 from PyQt6.QtGui import QIcon
-from PyQt6.QtWidgets import QApplication, QSystemTrayIcon, QMenu
+from PyQt6.QtWidgets import QApplication, QSystemTrayIcon, QMenu, QMessageBox
 
 from configuration.hotkey import SHOW
 from core.clipboard.manager import ClipboardManager
@@ -39,8 +39,8 @@ def main():
 
     # 创建托盘菜单
     menu = QMenu()
-    show_action = menu.addAction("显示")
-    show_action.triggered.connect(window.show_and_activate)  # 使用show_and_activate而不是show
+    toggle_action = menu.addAction("显示/隐藏")
+    toggle_action.triggered.connect(window.toggle_visibility)
     quit_action = menu.addAction("退出")
     quit_action.triggered.connect(app.quit)
 
@@ -49,10 +49,22 @@ def main():
 
     # Register the global hotkey so the window can be summoned anywhere.
     global_hotkey = GlobalHotkey(SHOW, window)
-    global_hotkey.triggered.connect(window.show_and_activate)
+    global_hotkey.triggered.connect(window.toggle_visibility)
     result = global_hotkey.register()
     if not result.success:
         logging.error("Failed to register global hotkey %s: %s", SHOW, result.error)
+        normalized = result.normalized_shortcut or "<unknown>"
+        QMessageBox.warning(
+            window,
+            "Hotkey registration failed",
+            "Global hotkey could not be registered.\n\n"
+            f"Shortcut: {SHOW}\n"
+            f"Normalized: {normalized}\n"
+            f"Error: {result.error}\n\n"
+            "On macOS, grant permissions in:\n"
+            "System Settings → Privacy & Security → Accessibility\n"
+            "and possibly Input Monitoring.",
+        )
 
     app.aboutToQuit.connect(global_hotkey.unregister)
 
