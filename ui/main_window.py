@@ -61,6 +61,7 @@ class ClipboardGUI(QMainWindow):
     def showEvent(self, event):
         """窗口显示时触发"""
         super().showEvent(event)
+        self.title_bar.refresh_public_ip_if_stale()
         self.focus_search()
 
     def focusInEvent(self, event):
@@ -136,7 +137,7 @@ class ClipboardGUI(QMainWindow):
 
         self.list_widget = DraggableListWidget()
         self.list_widget.setStyleSheet(PAST_STYLE)
-        self.list_widget.itemClicked.connect(self.show_item_content)  # 添加点击事件处理
+        self.list_widget.currentItemChanged.connect(self._on_clipboard_current_item_changed)
         self.list_widget.itemDoubleClicked.connect(self.copy_from_clipboard_items)
         self.list_widget.installEventFilter(self)  # 为列表控件添加事件过滤器
         clipboard_layout.addWidget(self.list_widget)
@@ -333,8 +334,14 @@ class ClipboardGUI(QMainWindow):
     def hideEvent(self, event):
         # 不需要再次调用ignore和hide，这可能导致问题
         super().hideEvent(event)
+        self.title_bar.mark_public_ip_stale()
         # 确保窗口隐藏时继续监听剪贴板
         # self.clipboard_manager._on_clipboard_change()
+
+    def _on_clipboard_current_item_changed(self, current, _previous):
+        if current is None:
+            return
+        self.show_item_content(current)
 
     def show_item_content(self, item):
         """显示选中项的内容"""

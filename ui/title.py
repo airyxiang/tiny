@@ -1,9 +1,15 @@
-from PyQt6.QtCore import Qt, QTimer
+import json
+import logging
+
+from PyQt6.QtCore import Qt, QTimer, QUrl
+from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 from PyQt6.QtWidgets import (
     QWidget, QHBoxLayout, QPushButton, QLabel, QSlider
 )
 
 from ui.styles import ADJUST_STYLE
+
+logger = logging.getLogger(__name__)
 
 
 class CustomTitleBar(QWidget):
@@ -62,6 +68,17 @@ class CustomTitleBar(QWidget):
         layout.addWidget(self.max_button)
         layout.addStretch()
 
+        # Public IPv4 + country display (left of timestamp)
+        self.public_ip_label = QLabel()
+        self.public_ip_label.setStyleSheet("""
+            color: white;
+            min-width: 160px;
+            padding: 2px 5px;
+            border-radius: 3px;
+        """)
+        self.public_ip_label.setText("IP: ...")
+        layout.addWidget(self.public_ip_label)
+
         # 添加时间戳显示标签（移动到透明度滑块左侧）
         self.timestamp_label = QLabel()
         self.timestamp_label.setStyleSheet("""
@@ -92,6 +109,11 @@ class CustomTitleBar(QWidget):
         self.timer.start(1000)  # 每秒更新一次
         self.update_timestamp()  # 立即更新一次
 
+        self._public_ip_is_stale = True
+        self._public_ip_in_flight = False
+        self._public_ip_request_id = 0
+        self.network_manager = QNetworkAccessManager(self)
+
     def update_timestamp(self):
         """更新时间戳显示"""
         from time import time
@@ -111,3 +133,84 @@ class CustomTitleBar(QWidget):
     def update_opacity_value(self, value):
         """更新透明度数值显示"""
         self.opacity_value.setText(f"{value}%")
+
+    def mark_public_ip_stale(self) -> None:
+        self._public_ip_is_stale = True
+
+    def refresh_public_ip_if_stale(self) -> None:
+        if not self._public_ip_is_stale:
+            return
+        self.refresh_public_ip()
+
+    def refresh_public_ip(self) -> None:
+        if self._public_ip_in_flight:
+            return
+
+        self._public_ip_in_flight = True
+        self._public_ip_is_stale = False
+        self._public_ip_request_id += 1
+        request_id = self._public_ip_request_id
+
+        self.public_ip_label.setText("IP: Loading...")
+
+        request = QNetworkRequest(QUrl("https://api4.ipify.org?format=json"))
+        reply = self.network_manager.get(request)
+        reply.finished.connect(lambda: self._on_ipify_finished(reply, request_id))
+
+    def _on_ipify_finished(self, reply: QNetworkReply, request_id: int) -> None:
+        try:
+            if request_id != self._public_ip_request_id:
+                return
+
+            if reply.error() != QNetworkReply.NetworkError.NoError:
+                self.public_ip_label.setText("IP: Unavailable")
+                self._public_ip_in_flight = False
+                return
+
+            payload = json.loads(bytes(reply.readAll()).decode("utf-8", errors="replace"))
+            ip_address = payload.get("ip")
+            if not ip_address:
+                self.public_ip_label.setText("IP: Unavailable")
+                self._public_ip_in_flight = False
+                return
+
+            request = QNetworkRequest(QUrl(f"https://ipwho.is/{ip_address}"))
+            country_reply = self.network_manager.get(request)
+            country_reply.finished.connect(
+                lambda: self._on_ipwhois_finished(country_reply, request_id, ip_address)
+            )
+        except Exception:
+            logger.exception("Failed to fetch public IPv4")
+            if request_id == self._public_ip_request_id:
+                self.public_ip_label.setText("IP: Unavailable")
+                self._public_ip_in_flight = False
+        finally:
+            reply.deleteLater()
+
+    def _on_ipwhois_finished(self, reply: QNetworkReply, request_id: int, ip_address: str) -> None:
+        try:
+            if request_id != self._public_ip_request_id:
+                return
+
+            if reply.error() != QNetworkReply.NetworkError.NoError:
+                self.public_ip_label.setText(f"IP: {ip_address}")
+                return
+
+            payload = json.loads(bytes(reply.readAll()).decode("utf-8", errors="replace"))
+            if payload.get("success") is False:
+                self.public_ip_label.setText(f"IP: {ip_address}")
+                return
+
+            country = payload.get("country")
+            if country:
+                self.public_ip_label.setText(f"IP: {ip_address} ({country})")
+            else:
+                self.public_ip_label.setText(f"IP: {ip_address}")
+        except Exception:
+            logger.exception("Failed to fetch IP country")
+            if request_id == self._public_ip_request_id:
+                self.public_ip_label.setText(f"IP: {ip_address}")
+        finally:
+            if request_id == self._public_ip_request_id:
+                self._public_ip_in_flight = False
+            reply.deleteLater()

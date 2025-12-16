@@ -1,5 +1,6 @@
 import logging
 import base64
+
 from PyQt6.QtCore import Qt, QSize
 from PyQt6.QtGui import QIcon, QPixmap, QImage
 from PyQt6.QtWidgets import (
@@ -175,9 +176,10 @@ class CalculatorWidget(QWidget):
                 self.result_display.setPlainText(text)
                 self.result_display.show()
                 self.image_label.hide()
-                self.on_clipboard_change()  # 处理进制转换等
+                self.on_clipboard_change(text)  # 处理进制转换等
             elif self.clipboard.mimeData().hasImage():
                 self.display_image(self.clipboard.image())
+                self.on_clipboard_change("")
         else:
             # 使用提供的内容
             if content_type == "image":
@@ -187,18 +189,20 @@ class CalculatorWidget(QWidget):
                     pixmap = QPixmap()
                     pixmap.loadFromData(image_data)
                     self.display_image(pixmap)
+                    self.on_clipboard_change("")
                 except Exception:
                     logger.exception("Failed to decode image content")
                     self.result_display.setPlainText("无法显示图片内容")
                     self.result_display.show()
                     self.image_label.hide()
+                    self.on_clipboard_change("")
             else:
                 # 显示文本内容
                 self.result_display.setPlainText(content)
                 self.result_display.show()
                 self.image_label.hide()
                 # 尝试进行进制转换等
-                self.on_clipboard_change()
+                self.on_clipboard_change(content)
 
     def display_image(self, pixmap):
         """显示图片"""
@@ -235,16 +239,18 @@ class CalculatorWidget(QWidget):
         # 确保图片标签与文本编辑器使用相同的几何布局
         self.image_label.setGeometry(self.result_display.geometry())
 
-    def on_clipboard_change(self):
-        text = self.clipboard.text()
-        if not text:
-            return
+    def on_clipboard_change(self, text=None):
+        if text is None:
+            text = self.clipboard.text()
 
         # 清空所有显示区域
         for display in self.base_displays.values():
             display.clear()
         self.timestamp_display.clear()
         self.utc_display.clear()
+
+        if not text:
+            return
 
         # 尝试进行进制转换
         try:
