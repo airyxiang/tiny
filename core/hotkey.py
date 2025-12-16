@@ -1,0 +1,72 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Optional
+
+from PyQt6.QtCore import QObject, pyqtSignal
+
+
+@dataclass
+class HotkeyRegistrationResult:
+    """Represents the outcome of attempting to register the hotkey."""
+    success: bool
+    error: Optional[str] = None
+
+
+class GlobalHotkey(QObject):
+    """Registers a system-wide hotkey using pynput and emits on activation."""
+
+    triggered = pyqtSignal()
+
+    def __init__(self, shortcut: str, parent: Optional[QObject] = None) -> None:
+        super().__init__(parent)
+        self._shortcut = shortcut
+        self._listener = None
+
+    def _normalize_shortcut(self, shortcut: str) -> str:
+        """Translate config shortcut into pynput format."""
+        mapping = {
+            "ctrl": "<ctrl>",
+            "control": "<ctrl>",
+            "alt": "<alt>",
+            "option": "<alt>",
+            "shift": "<shift>",
+            "cmd": "<cmd>",
+            "command": "<cmd>",
+            "super": "<cmd>",
+            "win": "<cmd>",
+        }
+        normalized = []
+        for section in shortcut.split("+"):
+            clean = section.strip().lower()
+            if not clean:
+                continue
+            normalized.append(mapping.get(clean, clean))
+        return "+".join(normalized)
+
+    def register(self) -> HotkeyRegistrationResult:
+        """Register the hotkey globally."""
+        normalized = self._normalize_shortcut(self._shortcut)
+        if not normalized:
+            return HotkeyRegistrationResult(False, "Empty shortcut definition")
+
+        try:
+            from pynput import keyboard
+        except Exception as exc:  # pragma: no cover - import failure is logged
+            return HotkeyRegistrationResult(False, f"Unable to import pynput: {exc}")
+
+        try:
+            self._listener = keyboard.GlobalHotKeys(
+                {normalized: self.triggered.emit}
+            )
+            self._listener.start()
+        except Exception as exc:  # pragma: no cover - runtime error
+            return HotkeyRegistrationResult(False, f"Unable to register hotkey: {exc}")
+
+        return HotkeyRegistrationResult(True)
+
+    def unregister(self) -> None:
+        """Stop listening for the hotkey."""
+        if self._listener is not None:
+            self._listener.stop()
+            self._listener = None
