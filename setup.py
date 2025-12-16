@@ -1,5 +1,6 @@
-from setuptools import setup
 import os
+
+from setuptools import setup
 
 APP = ['main.py']
 # Include the database file if it exists
@@ -13,6 +14,7 @@ OPTIONS = {
         'PyQt6',
         # 'Cocoa',  # 添加这一行
         'pyotp',
+        'pynput',
     ],
     'includes': [
         'sqlite3',
@@ -52,5 +54,4 @@ setup(
     app=APP,
     data_files=DATA_FILES,
     options={'py2app': OPTIONS},
-    setup_requires=['py2app'],
 )

@@ -1,3 +1,4 @@
+import logging
 import base64
 
 from PyQt6.QtCore import Qt, QSize, QEvent, QTimer
@@ -13,12 +14,14 @@ from .styles import TITLE_BAR_STYLE, SEARCH_STYLE, PAST_STYLE, SCROLL_STYLE, MFA
     BACKGROUND_FRAME_STYLE, CALCULATOR_STYLE, CODE_DISPLAY, FAVORITES_STYLE, DIALOG_STYLE
 from .title import CustomTitleBar
 
+logger = logging.getLogger(__name__)
+
 
 class ClipboardGUI(QMainWindow):
     def __init__(self, clipboard_manager):
         super().__init__()
         self.clipboard_manager = clipboard_manager
-        self.clipboard_manager.content_changed.connect(self.update_list)
+        self.clipboard_manager.content_changed.connect(self._on_clipboard_item_changed)
         self.init_ui()
         self.old_pos = None
         self.is_top = False  # 初始化为非置顶状态
@@ -46,17 +49,6 @@ class ClipboardGUI(QMainWindow):
 
         self.shortcut_search = QShortcut(QKeySequence("Ctrl+F"), self)
         self.shortcut_search.activated.connect(self.focus_search)
-
-        # 设置全局热键
-        # self.setup_global_hotkey()
-
-    # def setup_global_hotkey(self):
-    #     """设置全局热键"""
-    #     try:
-    #         # 注册全局热键 Control+Option+Command+I
-    #         keyboard.add_hotkey(SHOW, self.show_and_activate)
-    #     except Exception as e:
-    #         print(f"设置全局热键失败: {e}")
 
     def focus_search(self):
         """将焦点设置到搜索框"""
@@ -107,9 +99,9 @@ class ClipboardGUI(QMainWindow):
         main_layout.setContentsMargins(0, 0, 0, 0)
 
         # 创建一个圆角背景框
-        background = QFrame()
-        background.setObjectName("background")
-        bg_layout = QVBoxLayout(background)
+        self.background = QFrame()
+        self.background.setObjectName("background")
+        bg_layout = QVBoxLayout(self.background)
         bg_layout.setContentsMargins(10, 10, 10, 10)
 
         # 添加自定义标题栏
@@ -210,14 +202,14 @@ class ClipboardGUI(QMainWindow):
         self.setStyleSheet(BACKGROUND_STYLE)
 
         # 设置背景框架的样式
-        background.setStyleSheet(BACKGROUND_FRAME_STYLE)
+        self.background.setStyleSheet(BACKGROUND_FRAME_STYLE)
 
         # 底部计算器区域
         self.calculator = CalculatorWidget()
         self.calculator.setStyleSheet(CALCULATOR_STYLE)
         bg_layout.addWidget(self.calculator)
 
-        main_layout.addWidget(background)
+        main_layout.addWidget(self.background)
 
         # 设置窗口大小和位置
         self.resize(1200, 800)
@@ -231,21 +223,7 @@ class ClipboardGUI(QMainWindow):
         item_id = item.data(Qt.ItemDataRole.UserRole)
         clipboard = QApplication.clipboard()
 
-        # 临时断开剪贴板信号连接，避免重复提示
-        """
-        防止递归触发 on_clipboard_change
-            当调用 clipboard.setText() 或 setPixmap() 时，剪贴板内容变化会触发 QClipboard.dataChanged 信号。
-            如果其他地方（比如 self.calculator）监听了这个信号（例如绑定到 on_clipboard_change 方法），可能会重复处理剪贴板更新，甚至导致无限循环。
-        避免重复提示或重复操作
-            例如，on_clipboard_change 可能会显示“剪贴板已更新”的提示，但此时是 代码主动修改剪贴板，而非用户操作，不需要额外提示。
-            断开信号后，可以 手动控制何时触发后续逻辑（比如通过直接调用 self.calculator.on_clipboard_change()）。
-        性能优化
-            如果剪贴板信号绑定了复杂的逻辑，临时屏蔽信号可以减少不必要的计算。
-        """
-        clipboard.blockSignals(True)
-
         # 获取并复制内容
-        # for clipboard_item in self.clipboard_manager.items:
         for clipboard_item in clipboard_items:
             if clipboard_item.id == item_id:
                 if clipboard_item.content_type == "text":
@@ -256,29 +234,16 @@ class ClipboardGUI(QMainWindow):
                         pixmap = QPixmap()
                         pixmap.loadFromData(img_data)
                         clipboard.setPixmap(pixmap)
-                    except Exception as e:
-                        print(f"复制图片时出错: {str(e)}")
+                    except Exception:
+                        logger.exception("Failed to copy image to clipboard")
                 elif clipboard_item.content_type == "url":
                     clipboard.setText(clipboard_item.content)
                 elif clipboard_item.content_type == "file-promise":
                     clipboard.setText(clipboard_item.content)
                 elif clipboard_item.content_type == "binary":
                     # 二进制数据可能无法直接复制
-                    print("无法复制二进制数据")
+                    QMessageBox.warning(self, "错误", "无法复制二进制数据")
                 break
-
-        # 恢复信号连接
-        clipboard.blockSignals(False)
-
-        # 手动更新计算器显示
-        if hasattr(self, 'calculator'):
-            self.calculator.on_clipboard_change()
-
-        def show_toast_async():
-            self.show_copy_success_toast()
-
-        # 使用 QThread 或 QTimer 来异步调用
-        QTimer.singleShot(0, show_toast_async)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -313,8 +278,8 @@ class ClipboardGUI(QMainWindow):
                     icon = QIcon(pixmap.scaled(QSize(100, 100), Qt.AspectRatioMode.KeepAspectRatio))
                     list_item.setIcon(icon)
                     list_item.setText("[图片]")
-                except Exception as e:
-                    print(f"显示图片时出错: {str(e)}")
+                except Exception:
+                    logger.exception("Failed to render image list item")
                     list_item.setText("[图片加载失败]")
             elif item.content_type == "url":
                 # 处理URL类型
@@ -359,8 +324,8 @@ class ClipboardGUI(QMainWindow):
                     icon = QIcon(pixmap)
                     list_item.setIcon(icon)
                     list_item.setText("[图片]")
-                except Exception as e:
-                    print(f"显示图片时出错: {str(e)}")
+                except Exception:
+                    logger.exception("Failed to render image list item")
                     list_item.setText("[图片加载失败]")
             elif item.content_type == "url":
                 list_item.setText("[URL] " + (item.content[:80] + "..." if len(item.content) > 80 else item.content))
@@ -381,17 +346,6 @@ class ClipboardGUI(QMainWindow):
     def pin_item(self, item_id):
         self.clipboard_manager.pin_item(item_id)
         self.update_list()
-
-    def add_tag(self, item_id):
-        tag, ok = QInputDialog.getText(
-            self,
-            '添加标签',
-            '请输入标签名称:',
-            text=''
-        )
-        if ok and tag:
-            self.clipboard_manager.add_tag(item_id, tag)
-            self.update_list()
 
     def closeEvent(self, event):
         # 关闭窗口时最小化到系统托盘而不是退出
@@ -456,8 +410,15 @@ class ClipboardGUI(QMainWindow):
         """处理窗口大小调整事件"""
         super().resizeEvent(event)
         # 更新背景框的大小
-        if hasattr(self, 'background'):
-            self.background.setGeometry(0, 0, self.width(), self.height())
+        self.background.setGeometry(0, 0, self.width(), self.height())
+
+    def _on_clipboard_item_changed(self, item):
+        self.update_list()
+        try:
+            self.calculator.update_from_clipboard(item.content, item.content_type)
+        except Exception:
+            logger.exception("Failed to update calculator from clipboard item")
+        QTimer.singleShot(0, self.show_copy_success_toast)
 
     def update_favorites(self):
         self.favorites_list.clear()
@@ -552,9 +513,8 @@ class ClipboardGUI(QMainWindow):
             name = name_input.text().strip() if name_input.text().strip() else issuer
 
             try:
-                from core.mfa import MFAService
-                self.clipboard_manager.add_mfa_code(name, issuer, secret)
+                self.clipboard_manager.add_mfa_code(name, secret, issuer)
                 self.update_mfa_codes()  # Refresh the display
                 QMessageBox.information(self, "Success", "MFA code added successfully")
-            except Exception as e:
-                QMessageBox.critical(self, "Error", f"Failed to add MFA code: {str(e)}")
+            except Exception as exc:
+                QMessageBox.critical(self, "Error", f"Failed to add MFA code: {exc}")

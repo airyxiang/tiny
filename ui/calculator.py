@@ -1,9 +1,23 @@
+import logging
 import base64
-from PyQt6.QtCore import Qt, QTimer, QSize
+from PyQt6.QtCore import Qt, QSize
 from PyQt6.QtGui import QIcon, QPixmap, QImage
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLineEdit, QLabel, QPushButton, QGridLayout, QComboBox, QPlainTextEdit, QApplication
+from PyQt6.QtWidgets import (
+    QApplication,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPlainTextEdit,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
 from ui.editor import CodeEditor
-from ui.styles import CONVERSION_STYLE, SMALL_BUTTON_STYLE, INPUT_STYLE
+from ui.styles import CONVERSION_STYLE, INPUT_STYLE, SMALL_BUTTON_STYLE
+
+logger = logging.getLogger(__name__)
 
 
 class CalculatorWidget(QWidget):
@@ -112,10 +126,6 @@ class CalculatorWidget(QWidget):
         # 将整个容器添加到计算器布局
         calc_layout.addWidget(stack_widget, 0, 0, 5, 4)
 
-        stack_widget.setLayout(QVBoxLayout())
-        stack_widget.layout().setContentsMargins(0, 0, 0, 0)
-        stack_widget.layout().addWidget(input_container)
-
         # 修改日期转换区域
         date_container = QWidget()
         date_layout = QHBoxLayout(date_container)
@@ -177,8 +187,8 @@ class CalculatorWidget(QWidget):
                     pixmap = QPixmap()
                     pixmap.loadFromData(image_data)
                     self.display_image(pixmap)
-                except Exception as e:
-                    print(f"图片解码错误: {str(e)}")
+                except Exception:
+                    logger.exception("Failed to decode image content")
                     self.result_display.setPlainText("无法显示图片内容")
                     self.result_display.show()
                     self.image_label.hide()
@@ -188,10 +198,7 @@ class CalculatorWidget(QWidget):
                 self.result_display.show()
                 self.image_label.hide()
                 # 尝试进行进制转换等
-                try:
-                    self.on_clipboard_change()
-                except:
-                    pass
+                self.on_clipboard_change()
 
     def display_image(self, pixmap):
         """显示图片"""

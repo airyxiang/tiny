@@ -26,12 +26,9 @@ class FavoritesList(QListWidget):
         self.setViewMode(QListWidget.ViewMode.IconMode)
 
     def dragEnterEvent(self, event):
-        print(f"MIME formats: {event.mimeData().formats()}")
         if event.mimeData().hasFormat('application/x-item-id'):
-            print("Found correct MIME type")
             event.acceptProposedAction()
         else:
-            print("Incorrect MIME type")
             event.ignore()
 
     def dragMoveEvent(self, event):
