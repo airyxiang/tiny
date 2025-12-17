@@ -1,2 +1,2 @@
 MIN = "Ctrl+W"
-SHOW = "ctrl+alt+cmd+i"
+SHOW = "ctrl+alt+cmd+k"

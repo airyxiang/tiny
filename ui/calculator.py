@@ -1,5 +1,8 @@
-import logging
 import base64
+import hashlib
+import logging
+import re
+from typing import Optional
 
 from PyQt6.QtCore import Qt, QSize
 from PyQt6.QtGui import QIcon, QPixmap, QImage
@@ -11,14 +14,214 @@ from PyQt6.QtWidgets import (
     QLineEdit,
     QPlainTextEdit,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
 
 from ui.editor import CodeEditor
-from ui.styles import CONVERSION_STYLE, INPUT_STYLE, SMALL_BUTTON_STYLE
+from ui.styles import CONVERSION_STYLE, INPUT_STYLE, SCROLL_STYLE, SMALL_BUTTON_STYLE
 
 logger = logging.getLogger(__name__)
+
+_BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+_BASE58_INDEX = {char: index for index, char in enumerate(_BASE58_ALPHABET)}
+_HEX_RE = re.compile(r"^[0-9a-fA-F]+$")
+
+
+def _sha256(data: bytes) -> bytes:
+    return hashlib.sha256(data).digest()
+
+
+def _base58_encode(data: bytes) -> str:
+    if not data:
+        return ""
+
+    value = int.from_bytes(data, byteorder="big")
+    encoded = []
+    while value > 0:
+        value, remainder = divmod(value, 58)
+        encoded.append(_BASE58_ALPHABET[remainder])
+
+    leading_zeros = 0
+    for byte in data:
+        if byte != 0:
+            break
+        leading_zeros += 1
+
+    return "1" * leading_zeros + "".join(reversed(encoded))
+
+
+def _base58_decode(text: str) -> Optional[bytes]:
+    if not text:
+        return b""
+
+    value = 0
+    for char in text:
+        digit = _BASE58_INDEX.get(char)
+        if digit is None:
+            return None
+        value = value * 58 + digit
+
+    decoded = value.to_bytes((value.bit_length() + 7) // 8, byteorder="big")
+    leading_ones = 0
+    for char in text:
+        if char != "1":
+            break
+        leading_ones += 1
+    return b"\x00" * leading_ones + decoded
+
+
+def _base58check_encode(payload: bytes) -> str:
+    checksum = _sha256(_sha256(payload))[:4]
+    return _base58_encode(payload + checksum)
+
+
+def _base58check_decode(text: str) -> Optional[bytes]:
+    decoded = _base58_decode(text)
+    if decoded is None or len(decoded) < 5:
+        return None
+
+    payload, checksum = decoded[:-4], decoded[-4:]
+    expected = _sha256(_sha256(payload))[:4]
+    if checksum != expected:
+        return None
+    return payload
+
+
+def _strip_0x(value: str) -> str:
+    if value.startswith(("0x", "0X")):
+        return value[2:]
+    return value
+
+
+def _parse_hex_bytes(value: str, expected_length: int) -> Optional[bytes]:
+    clean_value = _strip_0x(value.strip())
+    if len(clean_value) != expected_length:
+        return None
+    if not _HEX_RE.fullmatch(clean_value):
+        return None
+    return bytes.fromhex(clean_value)
+
+
+def _parse_evm_address(value: str) -> Optional[bytes]:
+    return _parse_hex_bytes(value, 40)
+
+
+def _parse_tron_hex(value: str) -> Optional[bytes]:
+    payload = _parse_hex_bytes(value, 42)
+    if payload is None:
+        return None
+    if payload[0] != 0x41:
+        return None
+    return payload
+
+
+def _parse_tron_base58(value: str) -> Optional[bytes]:
+    payload = _base58check_decode(value.strip())
+    if payload is None:
+        return None
+    if len(payload) != 21 or payload[0] != 0x41:
+        return None
+    return payload
+
+
+def _escape_control_characters(value: str) -> str:
+    escaped = []
+    for char in value:
+        if char == "\n":
+            escaped.append("\\n")
+        elif char == "\r":
+            escaped.append("\\r")
+        elif char == "\t":
+            escaped.append("\\t")
+        else:
+            code = ord(char)
+            if code < 32 or code == 127:
+                escaped.append(f"\\x{code:02X}")
+            else:
+                escaped.append(char)
+    return "".join(escaped)
+
+
+def _decode_ascii_codes(value: str) -> Optional[str]:
+    clean_value = value.strip()
+    if not clean_value:
+        return None
+
+    tokens = re.split(r"[\s,;]+", clean_value)
+    codes = []
+    for token in tokens:
+        if not token:
+            continue
+
+        base = 10
+        clean_token = token
+        if clean_token.startswith(("0x", "0X")):
+            base = 16
+            clean_token = clean_token[2:]
+        elif clean_token.startswith(("\\x", "\\X")):
+            base = 16
+            clean_token = clean_token[2:]
+
+        if not clean_token:
+            return None
+
+        try:
+            code = int(clean_token, base)
+        except ValueError:
+            return None
+
+        if code < 0 or code > 127:
+            return None
+        codes.append(code)
+
+    if not codes:
+        return None
+    return "".join(chr(code) for code in codes)
+
+
+def _decode_unicode_escapes(value: str) -> Optional[str]:
+    clean_value = value.strip()
+    if not clean_value:
+        return None
+
+    if "\\u" in clean_value or "\\U" in clean_value:
+        result = []
+        index = 0
+        while index < len(clean_value):
+            if clean_value.startswith("\\u", index) and index + 6 <= len(clean_value):
+                chunk = clean_value[index + 2:index + 6]
+                if _HEX_RE.fullmatch(chunk):
+                    result.append(chr(int(chunk, 16)))
+                    index += 6
+                    continue
+            if clean_value.startswith("\\U", index) and index + 10 <= len(clean_value):
+                chunk = clean_value[index + 2:index + 10]
+                if _HEX_RE.fullmatch(chunk):
+                    result.append(chr(int(chunk, 16)))
+                    index += 10
+                    continue
+            result.append(clean_value[index])
+            index += 1
+
+        decoded = "".join(result)
+        if decoded != clean_value:
+            return decoded
+
+    tokens = re.split(r"[\s,;]+", clean_value)
+    if all(token.lower().startswith("u+") for token in tokens if token):
+        chars = []
+        for token in tokens:
+            if not token:
+                continue
+            hex_part = token[2:]
+            if not hex_part or not _HEX_RE.fullmatch(hex_part):
+                return None
+            chars.append(chr(int(hex_part, 16)))
+        return "".join(chars) if chars else None
+
+    return None
 
 
 class CalculatorWidget(QWidget):
@@ -39,22 +242,52 @@ class CalculatorWidget(QWidget):
     def init_ui(self):
         main_layout = QHBoxLayout()
 
-        # 左侧进制转换显示区域
+        # Left conversion/decode panel.
         conversion_container = QWidget()
         conversion_layout = QGridLayout(conversion_container)
         conversion_layout.setSpacing(10)
 
-        bases = ['Binary', 'Octal', 'Decimal', 'Hex', 'Bytes', 'Evm', 'Tron']
+        fields = [
+            ("Binary", "Binary"),
+            ("Octal", "Octal"),
+            ("Decimal", "Decimal"),
+            ("Hex", "Hex"),
+            ("Bytes", "Bytes"),
+            ("EVM", "Evm"),
+            ("Tron", "Tron"),
+            ("Tron Hex", "TronHex"),
+            ("ASCII Codes", "AsciiCodes"),
+            ("ASCII Text", "AsciiText"),
+            ("Unicode Escapes", "UnicodeEscapes"),
+            ("Unicode Text", "UnicodeText"),
+        ]
+        self.number_display_keys = {"Binary", "Octal", "Decimal", "Hex", "Bytes"}
+        self.address_display_keys = {"Evm", "Tron", "TronHex"}
+        self.codec_display_keys = {
+            "AsciiCodes",
+            "AsciiText",
+            "UnicodeEscapes",
+            "UnicodeText",
+        }
+
         self.base_displays = {}
-        for i, base in enumerate(bases):
-            label = QLabel(base)
+        for row_index, (label_text, key) in enumerate(fields):
+            label = QLabel(label_text)
             label.setStyleSheet("color: white;qproperty-alignment: AlignCenter;")
             value_display = QLineEdit()
             value_display.setReadOnly(True)
             value_display.setStyleSheet(CONVERSION_STYLE)
-            conversion_layout.addWidget(label, i, 0)
-            conversion_layout.addWidget(value_display, i, 1)
-            self.base_displays[base] = value_display
+            conversion_layout.addWidget(label, row_index, 0)
+            conversion_layout.addWidget(value_display, row_index, 1)
+            self.base_displays[key] = value_display
+
+        conversion_scroll = QScrollArea()
+        conversion_scroll.setWidgetResizable(True)
+        conversion_scroll.setStyleSheet(SCROLL_STYLE)
+        conversion_scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        conversion_scroll.setWidget(conversion_container)
 
         # 右侧计算器区域
         calc_container = QWidget()
@@ -160,7 +393,7 @@ class CalculatorWidget(QWidget):
         calc_layout.addWidget(date_container, 5, 0, 1, 4)
 
         # 设置左右区域的比例（1:1）
-        main_layout.addWidget(conversion_container)
+        main_layout.addWidget(conversion_scroll)
         main_layout.addWidget(calc_container)
         main_layout.setStretch(0, 1)  # 左侧占比
         main_layout.setStretch(1, 1)  # 右侧占比
@@ -252,6 +485,9 @@ class CalculatorWidget(QWidget):
         if not text:
             return
 
+        self.update_address_displays(text)
+        self.update_codec_displays(text)
+
         # 尝试进行进制转换
         try:
             # 移除所有空白字符和前缀
@@ -320,20 +556,84 @@ class CalculatorWidget(QWidget):
         """更新所有进制显示"""
         try:
             # 二进制显示
-            self.base_displays['Binary'].setText(bin(num)[2:])  # 移除 '0b' 前缀
+            self.base_displays["Binary"].setText(bin(num)[2:])  # 移除 '0b' 前缀
 
             # 八进制显示
-            self.base_displays['Octal'].setText(oct(num)[2:])  # 移除 '0o' 前缀
+            self.base_displays["Octal"].setText(oct(num)[2:])  # 移除 '0o' 前缀
 
             # 十进制显示
-            self.base_displays['Decimal'].setText(str(num))
+            self.base_displays["Decimal"].setText(str(num))
 
             # 十六进制显示
-            self.base_displays['Hex'].setText(hex(num)[2:].upper())  # 移除 '0x' 前缀并转为大写
-        except Exception as e:
-            # 如果转换过程出错，清空所有显示
-            for display in self.base_displays.values():
-                display.clear()
+            self.base_displays["Hex"].setText(
+                hex(num)[2:].upper()
+            )  # 移除 '0x' 前缀并转为大写
+
+            if num >= 0:
+                byte_length = max(1, (num.bit_length() + 7) // 8)
+                encoded = num.to_bytes(byte_length, byteorder="big")
+                self.base_displays["Bytes"].setText(
+                    " ".join(f"{byte:02X}" for byte in encoded)
+                )
+        except Exception:
+            for key in self.number_display_keys:
+                display = self.base_displays.get(key)
+                if display is not None:
+                    display.clear()
+
+    def update_address_displays(self, text: str) -> None:
+        value = text.strip()
+        if not value:
+            return
+
+        tron_payload = _parse_tron_base58(value) or _parse_tron_hex(value)
+        if tron_payload is not None:
+            evm_bytes = tron_payload[1:]
+            self.base_displays["Evm"].setText(f"0x{evm_bytes.hex()}")
+            self.base_displays["TronHex"].setText(tron_payload.hex().upper())
+            self.base_displays["Tron"].setText(_base58check_encode(tron_payload))
+            return
+
+        evm_bytes = _parse_evm_address(value)
+        if evm_bytes is None:
+            return
+
+        tron_payload = b"\x41" + evm_bytes
+        self.base_displays["Evm"].setText(f"0x{evm_bytes.hex()}")
+        self.base_displays["TronHex"].setText(tron_payload.hex().upper())
+        self.base_displays["Tron"].setText(_base58check_encode(tron_payload))
+
+    def update_codec_displays(self, text: str) -> None:
+        max_chars = 128
+        sample = text[:max_chars]
+        if sample:
+            self.base_displays["UnicodeEscapes"].setText(
+                "".join(
+                    (
+                        f"\\u{ord(char):04X}"
+                        if ord(char) <= 0xFFFF
+                        else f"\\U{ord(char):08X}"
+                    )
+                    for char in sample
+                )
+            )
+
+        if sample.isascii():
+            self.base_displays["AsciiCodes"].setText(
+                " ".join(str(ord(char)) for char in sample)
+            )
+
+        decoded_ascii = _decode_ascii_codes(text)
+        if decoded_ascii is not None:
+            self.base_displays["AsciiText"].setText(
+                _escape_control_characters(decoded_ascii)
+            )
+
+        decoded_unicode = _decode_unicode_escapes(text)
+        if decoded_unicode is not None:
+            self.base_displays["UnicodeText"].setText(
+                _escape_control_characters(decoded_unicode)
+            )
 
     def toggle_word_wrap(self):
         current_mode = self.result_display.lineWrapMode()
