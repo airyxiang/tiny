@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import logging
+import os
 import re
 from typing import Optional
 
@@ -8,6 +9,7 @@ from PyQt6.QtCore import Qt, QSize
 from PyQt6.QtGui import QIcon, QPixmap, QImage
 from PyQt6.QtWidgets import (
     QApplication,
+    QFileIconProvider,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -224,6 +226,44 @@ def _decode_unicode_escapes(value: str) -> Optional[str]:
     return None
 
 
+def _format_file_size(num_bytes: Optional[int]) -> str:
+    if num_bytes is None:
+        return "Unknown"
+    if num_bytes < 1024:
+        return f"{num_bytes} B"
+    if num_bytes < 1024**2:
+        return f"{num_bytes / 1024:.1f} KB"
+    if num_bytes < 1024**3:
+        return f"{num_bytes / (1024**2):.1f} MB"
+    return f"{num_bytes / (1024**3):.1f} GB"
+
+
+def _extract_file_paths_from_clipboard_text(text: str) -> list[str]:
+    paths: list[str] = []
+    for raw in text.splitlines():
+        candidate = raw.strip()
+        if not candidate:
+            continue
+
+        if candidate.startswith("file:"):
+            try:
+                from PyQt6.QtCore import QUrl
+            except Exception:
+                continue
+            url = QUrl(candidate)
+            if url.isLocalFile():
+                local_path = url.toLocalFile()
+                if local_path:
+                    paths.append(local_path)
+            continue
+
+        expanded = os.path.expanduser(candidate)
+        if os.path.isabs(expanded):
+            paths.append(expanded)
+
+    return paths
+
+
 class CalculatorWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -312,6 +352,12 @@ class CalculatorWidget(QWidget):
         text_layout = QHBoxLayout(text_container)
         text_layout.setContentsMargins(0, 0, 0, 0)
         text_layout.setSpacing(0)  # 确保文本框容器内也没有间距
+        self.file_preview_label = QLabel()
+        self.file_preview_label.setFixedSize(52, 52)
+        self.file_preview_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.file_preview_label.setStyleSheet("background-color: transparent;")
+        self.file_preview_label.hide()
+        text_layout.addWidget(self.file_preview_label)
         text_layout.addWidget(self.result_display)
 
         # 创建按钮容器
@@ -402,15 +448,18 @@ class CalculatorWidget(QWidget):
 
     def update_from_clipboard(self, content=None, content_type=None):
         """从剪贴板更新显示内容，支持文本和图片"""
+        self.file_preview_label.hide()
         if content is None:
             # 如果没有提供内容，则从剪贴板获取
             text = self.clipboard.text()
             if text:
+                self.result_display.setReadOnly(False)
                 self.result_display.setPlainText(text)
                 self.result_display.show()
                 self.image_label.hide()
                 self.on_clipboard_change(text)  # 处理进制转换等
             elif self.clipboard.mimeData().hasImage():
+                self.result_display.setReadOnly(False)
                 self.display_image(self.clipboard.image())
                 self.on_clipboard_change("")
         else:
@@ -418,6 +467,7 @@ class CalculatorWidget(QWidget):
             if content_type == "image":
                 # 解码Base64图片并显示
                 try:
+                    self.result_display.setReadOnly(False)
                     image_data = base64.b64decode(content)
                     pixmap = QPixmap()
                     pixmap.loadFromData(image_data)
@@ -425,12 +475,47 @@ class CalculatorWidget(QWidget):
                     self.on_clipboard_change("")
                 except Exception:
                     logger.exception("Failed to decode image content")
+                    self.result_display.setReadOnly(False)
                     self.result_display.setPlainText("无法显示图片内容")
                     self.result_display.show()
                     self.image_label.hide()
                     self.on_clipboard_change("")
+            elif content_type in {"file-promise", "url"}:
+                paths = _extract_file_paths_from_clipboard_text(content)
+                if paths:
+                    from PyQt6.QtCore import QFileInfo
+
+                    provider = QFileIconProvider()
+                    icon = provider.icon(QFileInfo(paths[0]))
+                    pixmap = icon.pixmap(QSize(48, 48))
+                    if not pixmap.isNull():
+                        self.file_preview_label.setPixmap(pixmap)
+                        self.file_preview_label.show()
+
+                    entries: list[str] = []
+                    for path in paths:
+                        try:
+                            size = os.path.getsize(path)
+                        except OSError:
+                            size = None
+                        entries.append(
+                            f"Path: {path}\nSize: {_format_file_size(size)}"
+                        )
+
+                    self.result_display.setReadOnly(True)
+                    self.result_display.setPlainText("\n\n".join(entries))
+                    self.result_display.show()
+                    self.image_label.hide()
+                    self.on_clipboard_change("")
+                else:
+                    self.result_display.setReadOnly(False)
+                    self.result_display.setPlainText(content)
+                    self.result_display.show()
+                    self.image_label.hide()
+                    self.on_clipboard_change(content)
             else:
                 # 显示文本内容
+                self.result_display.setReadOnly(False)
                 self.result_display.setPlainText(content)
                 self.result_display.show()
                 self.image_label.hide()

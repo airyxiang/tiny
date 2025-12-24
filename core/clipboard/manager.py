@@ -2,6 +2,7 @@ import logging
 import platform
 import time
 from datetime import datetime
+from typing import Optional
 
 from PyQt6.QtCore import QBuffer, QObject, pyqtSignal
 from PyQt6.QtWidgets import QApplication, QMessageBox
@@ -163,6 +164,23 @@ class ClipboardManager(QObject):
                 item.pinned = True
                 self._update_in_db(item)
                 break
+
+    def touch_item(self, item_id: int) -> Optional[ClipboardItem]:
+        for index, item in enumerate(self.items):
+            if item.id != item_id:
+                continue
+
+            item.timestamp = datetime.now()
+            self._update_in_db(item)
+
+            self.items.pop(index)
+            pinned_count = sum(1 for current in self.items if current.pinned)
+            if item.pinned:
+                self.items.insert(0, item)
+            else:
+                self.items.insert(pinned_count, item)
+            return item
+        return None
 
     def add_favorite(self, item_id, tag):
         """添加收藏项"""

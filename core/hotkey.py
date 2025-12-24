@@ -23,6 +23,7 @@ class GlobalHotkey(QObject):
         super().__init__(parent)
         self._shortcut = shortcut
         self._listener = None
+        self._normalized_shortcut: Optional[str] = None
 
     def _normalize_shortcut(self, shortcut: str) -> str:
         """Translate config shortcut into pynput format."""
@@ -48,6 +49,7 @@ class GlobalHotkey(QObject):
     def register(self) -> HotkeyRegistrationResult:
         """Register the hotkey globally."""
         normalized = self._normalize_shortcut(self._shortcut)
+        self._normalized_shortcut = normalized
         if not normalized:
             return HotkeyRegistrationResult(
                 False,
@@ -77,6 +79,27 @@ class GlobalHotkey(QObject):
             )
 
         return HotkeyRegistrationResult(True, normalized_shortcut=normalized)
+
+    def is_listening(self) -> bool:
+        listener = self._listener
+        if listener is None:
+            return False
+
+        try:
+            return bool(listener.running)
+        except Exception:
+            thread = getattr(listener, "_thread", None)
+            return bool(thread is not None and thread.is_alive())
+
+    def ensure_registered(self) -> HotkeyRegistrationResult:
+        if self.is_listening():
+            return HotkeyRegistrationResult(
+                True,
+                normalized_shortcut=self._normalized_shortcut,
+            )
+
+        self.unregister()
+        return self.register()
 
     def unregister(self) -> None:
         """Stop listening for the hotkey."""

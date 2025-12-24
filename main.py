@@ -9,10 +9,36 @@ from configuration.hotkey import SHOW
 from core.clipboard.manager import ClipboardManager
 from core.database.db import DB
 from core.hotkey import GlobalHotkey
+from core.logging_utils import (
+    configure_logging,
+    get_app_paths,
+    install_crash_handlers,
+    install_qt_message_handler,
+)
 from ui.main_window import ClipboardGUI
 
+
+def _ensure_global_hotkey_is_alive(
+    global_hotkey: GlobalHotkey,
+    shortcut: str,
+) -> None:
+    if global_hotkey.is_listening():
+        return
+
+    result = global_hotkey.ensure_registered()
+    if not result.success:
+        logging.warning(
+            "Global hotkey listener is not running; re-register failed: %s (%s)",
+            shortcut,
+            result.error,
+        )
+
+
 def main():
-    logging.basicConfig(level=logging.WARNING)
+    paths = get_app_paths()
+    configure_logging(paths.log_path)
+    install_qt_message_handler()
+    fault_file = install_crash_handlers(paths.fault_log_path)
 
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
@@ -81,8 +107,19 @@ def main():
     window.global_hotkey = global_hotkey
     app.aboutToQuit.connect(window.unregister_global_hotkey)
 
+    hotkey_watchdog = QTimer(window)
+    hotkey_watchdog.setInterval(30_000)
+    hotkey_watchdog.timeout.connect(
+        lambda: _ensure_global_hotkey_is_alive(global_hotkey, show_hotkey)
+    )
+    hotkey_watchdog.start()
+
     window.show()
-    sys.exit(app.exec())
+    try:
+        sys.exit(app.exec())
+    finally:
+        if fault_file is not None:
+            fault_file.close()
 
 
 if __name__ == '__main__':

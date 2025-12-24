@@ -43,6 +43,7 @@ OPTIONS = {
         'CFBundleVersion': "1.0.0",
         'CFBundleShortVersionString': "1.0.0",
         'NSHighResolutionCapable': True,
+        'NSAppSleepDisabled': True,
         'LSBackgroundOnly': False,
         'LSMinimumSystemVersion': '10.10',
         'NSAppleEventsUsageDescription': '需要使用快捷键来显示应用窗口',

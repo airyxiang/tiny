@@ -1,8 +1,9 @@
 import base64
 import logging
+import os
 import sys
 
-from PyQt6.QtCore import Qt, QSize, QEvent, QTimer, QSignalBlocker
+from PyQt6.QtCore import Qt, QSize, QEvent, QMimeData, QTimer, QUrl
 from PyQt6.QtGui import QColor, QBrush, QPixmap, QIcon, QKeySequence, QShortcut
 from PyQt6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QApplication, QLineEdit, QHBoxLayout, QLabel, \
     QScrollArea, QGridLayout, QFrame, QListWidgetItem, QInputDialog, QPushButton, QFormLayout, QDialog, \
@@ -426,6 +427,7 @@ class ClipboardGUI(QMainWindow):
         self.mfa_displays = {}
         self.mfa_list = QWidget()
         self.mfa_list.setStyleSheet(MFA_STYLE)
+        self.mfa_list.setLayout(QGridLayout())
 
         scroll_area.setWidget(self.mfa_list)
         right_layout.addWidget(scroll_area)
@@ -474,23 +476,50 @@ class ClipboardGUI(QMainWindow):
         # 获取并复制内容
         for clipboard_item in clipboard_items:
             if clipboard_item.id == item_id:
-                if clipboard_item.content_type == "text":
-                    clipboard.setText(clipboard_item.content)
-                elif clipboard_item.content_type == "image":
-                    try:
-                        img_data = base64.b64decode(clipboard_item.content)
-                        pixmap = QPixmap()
-                        pixmap.loadFromData(img_data)
-                        clipboard.setPixmap(pixmap)
-                    except Exception:
-                        logger.exception("Failed to copy image to clipboard")
-                elif clipboard_item.content_type == "url":
-                    clipboard.setText(clipboard_item.content)
-                elif clipboard_item.content_type == "file-promise":
-                    clipboard.setText(clipboard_item.content)
-                elif clipboard_item.content_type == "binary":
-                    # 二进制数据可能无法直接复制
-                    QMessageBox.warning(self, "错误", "无法复制二进制数据")
+                previously_blocked = clipboard.signalsBlocked()
+                clipboard.blockSignals(True)
+                try:
+                    if clipboard_item.content_type == "text":
+                        clipboard.setText(clipboard_item.content)
+                    elif clipboard_item.content_type == "image":
+                        try:
+                            img_data = base64.b64decode(clipboard_item.content)
+                            pixmap = QPixmap()
+                            pixmap.loadFromData(img_data)
+                            clipboard.setPixmap(pixmap)
+                        except Exception:
+                            logger.exception("Failed to copy image to clipboard")
+                    elif clipboard_item.content_type in {"url", "file-promise"}:
+                        paths: list[str] = []
+                        for raw in clipboard_item.content.splitlines():
+                            candidate = raw.strip().replace("\x00", "")
+                            if not candidate:
+                                continue
+
+                            if candidate.startswith("file:"):
+                                url = QUrl(candidate)
+                                if url.isLocalFile():
+                                    local_path = url.toLocalFile()
+                                    if local_path:
+                                        paths.append(local_path)
+                                continue
+
+                            expanded = os.path.expanduser(candidate)
+                            if os.path.isabs(expanded):
+                                paths.append(expanded)
+
+                        if paths:
+                            mime_data = QMimeData()
+                            mime_data.setUrls(
+                                [QUrl.fromLocalFile(path) for path in paths]
+                            )
+                            clipboard.setMimeData(mime_data)
+                        else:
+                            clipboard.setText(clipboard_item.content)
+                    elif clipboard_item.content_type == "binary":
+                        QMessageBox.warning(self, "错误", "无法复制二进制数据")
+                finally:
+                    clipboard.blockSignals(previously_blocked)
                 return clipboard_item
         return None
 
@@ -593,13 +622,17 @@ class ClipboardGUI(QMainWindow):
         from core.mfa import MFAService
         codes = MFAService.get_all_codes()
 
-        # 清理旧的布局和部件
-        if self.mfa_list.layout():
-            QWidget().setLayout(self.mfa_list.layout())
-
-        # 创建新布局
-        layout = QGridLayout()
-        self.mfa_list.setLayout(layout)
+        layout = self.mfa_list.layout()
+        if layout is None:
+            layout = QGridLayout()
+            self.mfa_list.setLayout(layout)
+        else:
+            while layout.count():
+                item = layout.takeAt(0)
+                widget = item.widget()
+                if widget is not None:
+                    widget.setParent(None)
+                    widget.deleteLater()
         self.mfa_displays.clear()
 
         # 添加新的 MFA 显示项
@@ -692,7 +725,15 @@ class ClipboardGUI(QMainWindow):
         return super().eventFilter(obj, event)
 
     def copy_from_clipboard_items(self, item):
-        self.copy_item_to_clipboard(item, self.clipboard_manager.items)
+        clipboard_item = self.copy_item_to_clipboard(
+            item,
+            self.clipboard_manager.items,
+        )
+        if clipboard_item is None:
+            return
+
+        self.clipboard_manager.touch_item(clipboard_item.id)
+        self.refresh_views()
 
     def paste_from_clipboard_items(self, item):
         clipboard_item = self.copy_item_to_clipboard(item, self.clipboard_manager.items)
