@@ -1,9 +1,35 @@
 from __future__ import annotations
 
+import logging
+import sys
 from dataclasses import dataclass
 from typing import Optional
 
 from PyQt6.QtCore import QObject, pyqtSignal
+
+
+logger = logging.getLogger(__name__)
+
+
+def _is_macos_process_trusted() -> Optional[bool]:
+    """Return whether the current process is trusted for Accessibility on macOS.
+
+    When the app is not trusted, starting pynput's global keyboard listener can
+    crash the process on some macOS versions. We prefer to fail fast and ask the
+    user to grant permissions instead of risking a hard crash.
+    """
+    if sys.platform != "darwin":
+        return None
+
+    try:
+        from Quartz import AXIsProcessTrusted
+    except Exception:
+        return None
+
+    try:
+        return bool(AXIsProcessTrusted())
+    except Exception:
+        return None
 
 
 @dataclass
@@ -57,6 +83,17 @@ class GlobalHotkey(QObject):
                 normalized_shortcut=normalized,
             )
 
+        trusted = _is_macos_process_trusted()
+        if trusted is False:
+            logger.warning(
+                "macOS Accessibility permission missing; skipping global hotkey registration"
+            )
+            return HotkeyRegistrationResult(
+                False,
+                "Accessibility permission is required for global hotkeys on macOS.",
+                normalized_shortcut=normalized,
+            )
+
         try:
             from pynput import keyboard
         except Exception as exc:  # pragma: no cover - import failure is logged
@@ -66,8 +103,17 @@ class GlobalHotkey(QObject):
                 normalized_shortcut=normalized,
             )
 
+        class _PatchedGlobalHotKeys(keyboard.GlobalHotKeys):
+            # Work around older darwin backends that may call `_on_press/_on_release`
+            # without the `injected` argument (observed as TypeError in logs).
+            def _on_press(self, key, injected=None):  # type: ignore[override]
+                return super()._on_press(key, bool(injected))
+
+            def _on_release(self, key, injected=None):  # type: ignore[override]
+                return super()._on_release(key, bool(injected))
+
         try:
-            self._listener = keyboard.GlobalHotKeys(
+            self._listener = _PatchedGlobalHotKeys(
                 {normalized: self.triggered.emit}
             )
             self._listener.start()

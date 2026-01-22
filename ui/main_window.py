@@ -2,18 +2,27 @@ import base64
 import logging
 import os
 import sys
+from datetime import datetime
+from urllib.parse import urlparse
 
-from PyQt6.QtCore import Qt, QSize, QEvent, QMimeData, QTimer, QUrl
+from PyQt6.QtCore import Qt, QSize, QEvent, QFileInfo, QMimeData, QTimer, QUrl
 from PyQt6.QtGui import QColor, QBrush, QPixmap, QIcon, QKeySequence, QShortcut
 from PyQt6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QApplication, QLineEdit, QHBoxLayout, QLabel, \
     QScrollArea, QGridLayout, QFrame, QListWidgetItem, QInputDialog, QPushButton, QFormLayout, QDialog, \
-    QDialogButtonBox, QMessageBox, QSpinBox, QCheckBox
+    QDialogButtonBox, QFileIconProvider, QListView, QMessageBox, QSpinBox, QCheckBox, QToolButton
 
 from pynput.keyboard import Controller, Key
 
 from .calculator import CalculatorWidget
 from .favorites_list import FavoritesList
-from .list_widgets import ClipboardItemDelegate, DraggableListWidget
+from .list_widgets import (
+    ClipboardItemDelegate,
+    DraggableListWidget,
+    ROLE_BADGE,
+    ROLE_PINNED,
+    ROLE_SUBTITLE,
+    ROLE_VIEW_MODE,
+)
 from .styles import TITLE_BAR_STYLE, SEARCH_STYLE, PAST_STYLE, SCROLL_STYLE, MFA_STYLE, BACKGROUND_STYLE, \
     BACKGROUND_FRAME_STYLE, CALCULATOR_STYLE, CODE_DISPLAY, FAVORITES_STYLE, DIALOG_STYLE
 from .title import CustomTitleBar
@@ -21,11 +30,101 @@ from .title import CustomTitleBar
 logger = logging.getLogger(__name__)
 
 
+def _format_file_size(num_bytes: int | None) -> str:
+    if num_bytes is None:
+        return "Unknown"
+    if num_bytes < 1024:
+        return f"{num_bytes} B"
+    if num_bytes < 1024**2:
+        return f"{num_bytes / 1024:.1f} KB"
+    if num_bytes < 1024**3:
+        return f"{num_bytes / (1024**2):.1f} MB"
+    return f"{num_bytes / (1024**3):.1f} GB"
+
+
+def _relative_time(ts: datetime) -> str:
+    delta = datetime.now() - ts
+    seconds = int(delta.total_seconds())
+    if seconds < 0:
+        seconds = 0
+    if seconds < 60:
+        return f"{seconds}s ago"
+    minutes = seconds // 60
+    if minutes < 60:
+        return f"{minutes}m ago"
+    hours = minutes // 60
+    if hours < 24:
+        return f"{hours}h ago"
+    days = hours // 24
+    return f"{days}d ago"
+
+
+def _extract_local_paths(text: str) -> list[str]:
+    paths: list[str] = []
+    for raw in text.splitlines():
+        candidate = raw.strip().replace("\x00", "")
+        if not candidate:
+            continue
+
+        if candidate.startswith("file:"):
+            url = QUrl(candidate)
+            if url.isLocalFile():
+                local_path = url.toLocalFile()
+                if local_path:
+                    paths.append(local_path)
+            continue
+
+        expanded = os.path.expanduser(candidate)
+        if os.path.isabs(expanded):
+            paths.append(expanded)
+    return paths
+
+
+def _first_non_empty_line(text: str) -> str:
+    for line in text.splitlines():
+        candidate = line.strip()
+        if candidate:
+            return candidate
+    return ""
+
+
+def _truncate_preview(text: str, max_chars: int = 220) -> str:
+    clean = text.strip()
+    if len(clean) <= max_chars:
+        return clean
+    return clean[: max_chars - 1].rstrip() + "…"
+
+
+def _truncate_multiline_preview(
+    text: str,
+    *,
+    max_chars: int = 220,
+    max_lines: int = 4,
+) -> str:
+    clean = text.strip()
+    if not clean:
+        return ""
+
+    lines: list[str] = []
+    for line in clean.splitlines():
+        candidate = line.rstrip()
+        if not candidate.strip():
+            continue
+        lines.append(candidate)
+        if len(lines) >= max_lines:
+            break
+
+    if not lines:
+        lines = [clean]
+    return _truncate_preview("\n".join(lines), max_chars=max_chars)
+
+
 class ClipboardGUI(QMainWindow):
     def __init__(self, clipboard_manager):
         super().__init__()
         self.clipboard_manager = clipboard_manager
         self.clipboard_manager.content_changed.connect(self._on_clipboard_item_changed)
+        self._clipboard_view_mode = "cards"
         self.init_ui()
         self.old_pos = None
         self.is_top = False  # 初始化为非置顶状态
@@ -61,6 +160,42 @@ class ClipboardGUI(QMainWindow):
         """将焦点设置到搜索框"""
         self.search_input.setFocus()
         self.search_input.selectAll()
+
+    def _on_view_toggle(self, checked: bool) -> None:
+        self._clipboard_view_mode = "list" if checked else "cards"
+        self._apply_clipboard_view_mode()
+        self.refresh_views()
+
+    def _apply_clipboard_view_mode(self) -> None:
+        if not hasattr(self, "list_widget"):
+            return
+
+        if self._clipboard_view_mode == "list":
+            self.list_widget.setViewMode(QListView.ViewMode.ListMode)
+            self.list_widget.setUniformItemSizes(False)
+            self.list_widget.setFlow(self.list_widget.Flow.TopToBottom)
+            self.list_widget.setWrapping(False)
+            self.list_widget.set_auto_column_counts(None)
+            self.list_widget.set_column_count(1)
+            self.list_widget.set_layout_padding(14)
+            self.list_widget.setSpacing(6)
+
+            icon = QIcon.fromTheme("view-list")
+            self.view_toggle_button.setIcon(icon if not icon.isNull() else QIcon())
+            self.view_toggle_button.setText("列表")
+        else:
+            self.list_widget.setViewMode(QListView.ViewMode.IconMode)
+            self.list_widget.setUniformItemSizes(True)
+            self.list_widget.setFlow(self.list_widget.Flow.LeftToRight)
+            self.list_widget.setWrapping(True)
+            self.list_widget.set_auto_column_counts(None)
+            self.list_widget.set_column_count(3)
+            self.list_widget.set_layout_padding(24)
+            self.list_widget.setSpacing(10)
+
+            icon = QIcon.fromTheme("view-grid")
+            self.view_toggle_button.setIcon(icon if not icon.isNull() else QIcon())
+            self.view_toggle_button.setText("卡片")
 
     def showEvent(self, event):
         """窗口显示时触发"""
@@ -363,9 +498,26 @@ class ClipboardGUI(QMainWindow):
         ]
 
         for checkbox in [self.filter_all_checkbox] + self._type_filter_checkboxes:
-            checkbox.setStyleSheet("color: white;")
+            checkbox.setStyleSheet(
+                "QCheckBox { color: white; padding: 0px 6px; }"
+                "QCheckBox::indicator { width: 12px; height: 12px; }"
+            )
+            checkbox.setFixedWidth(64)
             filter_layout.addWidget(checkbox)
         filter_layout.addStretch()
+
+        self.view_toggle_button = QToolButton()
+        self.view_toggle_button.setCheckable(True)
+        self.view_toggle_button.setToolTip("切换视图")
+        self.view_toggle_button.setToolButtonStyle(
+            Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+        )
+        self.view_toggle_button.setStyleSheet(
+            "QToolButton { color: white; padding: 0px 8px; }"
+            "QToolButton:checked { background: rgba(255, 255, 255, 0.15); }"
+        )
+        self.view_toggle_button.toggled.connect(self._on_view_toggle)
+        filter_layout.addWidget(self.view_toggle_button)
 
         self.filter_all_checkbox.toggled.connect(self._on_filter_all_toggled)
         for checkbox in self._type_filter_checkboxes:
@@ -375,10 +527,15 @@ class ClipboardGUI(QMainWindow):
 
         self.list_widget = DraggableListWidget()
         self.list_widget.setStyleSheet(PAST_STYLE)
+        self.list_widget.setIconSize(QSize(48, 48))
         self.list_widget.setItemDelegate(ClipboardItemDelegate(self.list_widget))
         self.list_widget.currentItemChanged.connect(self._on_clipboard_current_item_changed)
         self.list_widget.itemDoubleClicked.connect(self.copy_from_clipboard_items)
         self.list_widget.installEventFilter(self)  # 为列表控件添加事件过滤器
+        self.view_toggle_button.blockSignals(True)
+        self.view_toggle_button.setChecked(self._clipboard_view_mode == "list")
+        self.view_toggle_button.blockSignals(False)
+        self._apply_clipboard_view_mode()
         clipboard_layout.addWidget(self.list_widget)
 
         # 右侧区域
@@ -543,44 +700,103 @@ class ClipboardGUI(QMainWindow):
     def update_list(self, items=None):
         self.list_widget.clear()
         clipboard_items = items if items is not None else self.clipboard_manager.items
+        icon_provider = QFileIconProvider()
+        preview_max_chars = 300 if self._clipboard_view_mode == "cards" else 900
+        preview_max_lines = 4 if self._clipboard_view_mode == "cards" else 3
         for item in clipboard_items:
             list_item = QListWidgetItem()
+            title = ""
+            subtitle = ""
+            badge = item.content_type.upper()
+            icon = QIcon()
+
             if item.content_type == "text":
-                list_item.setText(item.content[:100] + "..." if len(item.content) > 100 else item.content)
+                content = item.content or ""
+                subtitle = _truncate_multiline_preview(
+                    content,
+                    max_chars=preview_max_chars,
+                    max_lines=preview_max_lines,
+                )
+                badge = "TEXT"
+                icon = QIcon.fromTheme("text-plain")
             elif item.content_type == "image":
+                badge = "IMG"
                 try:
                     img_data = base64.b64decode(item.content)
                     pixmap = QPixmap()
                     pixmap.loadFromData(img_data)
-
-                    # 创建图标
-                    icon = QIcon(pixmap.scaled(QSize(100, 100), Qt.AspectRatioMode.KeepAspectRatio))
-                    list_item.setIcon(icon)
-                    list_item.setText("[图片]")
+                    if not pixmap.isNull():
+                        icon_pixmap = pixmap.scaled(
+                            QSize(48, 48),
+                            Qt.AspectRatioMode.KeepAspectRatio,
+                            Qt.TransformationMode.SmoothTransformation,
+                        )
+                        icon = QIcon(icon_pixmap)
+                    if icon.isNull():
+                        icon = QIcon.fromTheme("image-x-generic")
                 except Exception:
                     logger.exception("Failed to render image list item")
-                    list_item.setText("[图片加载失败]")
+                    icon = QIcon.fromTheme("image-x-generic")
+                subtitle = "Image"
             elif item.content_type == "url":
-                # 处理URL类型
-                list_item.setText("[URL] " + (item.content[:80] + "..." if len(item.content) > 80 else item.content))
-                # 可以设置一个URL图标
-                list_item.setIcon(QIcon.fromTheme("text-html"))
+                badge = "URL"
+                icon = QIcon.fromTheme("text-html")
+                content = (item.content or "").strip()
+                paths = _extract_local_paths(content)
+                if paths:
+                    subtitle = _truncate_multiline_preview(
+                        "\n".join(paths),
+                        max_chars=preview_max_chars,
+                        max_lines=preview_max_lines,
+                    )
+                    icon = icon_provider.icon(QFileInfo(paths[0]))
+                else:
+                    subtitle = _truncate_multiline_preview(
+                        content,
+                        max_chars=preview_max_chars,
+                        max_lines=preview_max_lines,
+                    )
             elif item.content_type == "file-promise":
-                # 处理文件引用
-                list_item.setText(
-                    "[文件] " + (item.content.split('/')[-1] if '/' in item.content else item.content[:80]))
-                # 可以设置一个文件图标
-                list_item.setIcon(QIcon.fromTheme("text-x-generic"))
+                badge = "FILE"
+                content = (item.content or "").strip()
+                paths = _extract_local_paths(content)
+                if paths:
+                    icon = icon_provider.icon(QFileInfo(paths[0]))
+                    subtitle = _truncate_multiline_preview(
+                        "\n".join(paths),
+                        max_chars=preview_max_chars,
+                        max_lines=preview_max_lines,
+                    )
+                else:
+                    icon = QIcon.fromTheme("text-x-generic")
+                    subtitle = _truncate_multiline_preview(
+                        content,
+                        max_chars=preview_max_chars,
+                        max_lines=preview_max_lines,
+                    )
             elif item.content_type == "binary":
-                # 处理二进制数据
-                list_item.setText("[二进制数据]")
-                # 可以设置一个二进制图标
-                list_item.setIcon(QIcon.fromTheme("application-octet-stream"))
+                badge = "BIN"
+                icon = QIcon.fromTheme("application-octet-stream")
+                subtitle = "Binary data"
             else:
-                # 处理其他未知类型
-                list_item.setText(f"[{item.content_type}] 未知类型")
+                icon = QIcon.fromTheme("text-x-generic")
+                subtitle = _truncate_multiline_preview(
+                    item.content or f"[{item.content_type}]",
+                    max_chars=preview_max_chars,
+                    max_lines=preview_max_lines,
+                )
 
             list_item.setBackground(self._get_item_background_brush(item))
+            list_item.setText("")
+            if not icon.isNull():
+                list_item.setIcon(icon)
+
+            list_item.setData(ROLE_SUBTITLE, subtitle)
+            list_item.setData(ROLE_BADGE, badge)
+            list_item.setData(ROLE_PINNED, 1 if item.pinned else 0)
+            list_item.setData(ROLE_VIEW_MODE, self._clipboard_view_mode)
+            base_width = 320 if self._clipboard_view_mode == "list" else 260
+            list_item.setSizeHint(QSize(base_width, 96))
 
             list_item.setData(Qt.ItemDataRole.UserRole, item.id)
             self.list_widget.addItem(list_item)

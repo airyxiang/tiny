@@ -1,10 +1,12 @@
+import base64
+import hashlib
 import logging
 import platform
 import time
 from datetime import datetime
 from typing import Optional
 
-from PyQt6.QtCore import QBuffer, QObject, pyqtSignal
+from PyQt6.QtCore import QBuffer, QObject, QTimer, QUrl, pyqtSignal
 from PyQt6.QtWidgets import QApplication, QMessageBox
 
 from core.database import ClipboardItem, DB
@@ -21,6 +23,13 @@ class ClipboardManager(QObject):
         self.items = []
         self.favorite_items = []
         self.db = DB()
+        self._clipboard_change_scheduled = False
+        self._clipboard_change_in_progress = False
+        self._clipboard_change_needs_rerun = False
+        self._clipboard_last_signature: Optional[str] = None
+        self._clipboard_poll_timer: Optional[QTimer] = None
+        # Give macOS pasteboard a bit more time to settle before reading.
+        self._clipboard_read_delay_ms = 120 if platform.system() == "Darwin" else 60
 
         # 检查 macOS 权限
         if platform.system() == 'Darwin':
@@ -28,106 +37,206 @@ class ClipboardManager(QObject):
 
         self.clipboard = QApplication.clipboard()
 
-        self.clipboard.dataChanged.connect(self._on_clipboard_change)
+        self.clipboard.dataChanged.connect(self._schedule_clipboard_change)
+        self._start_clipboard_polling()
         self._load_from_db()
 
-    def _on_clipboard_change(self):
+    def _schedule_clipboard_change(self) -> None:
+        if self._clipboard_change_in_progress:
+            self._clipboard_change_needs_rerun = True
+            return
+        if self._clipboard_change_scheduled:
+            return
+
+        self._clipboard_change_scheduled = True
+        logger.debug("Scheduling clipboard refresh")
+        QTimer.singleShot(self._clipboard_read_delay_ms, self._on_clipboard_change)
+
+    def _start_clipboard_polling(self) -> None:
+        self._clipboard_last_signature = self._build_clipboard_signature()
+        timer = QTimer(self)
+        timer.setInterval(500)
+        timer.timeout.connect(self._poll_clipboard_signature)
+        timer.start()
+        self._clipboard_poll_timer = timer
+
+    def _build_clipboard_signature(self) -> Optional[str]:
+        try:
+            if self.clipboard.ownsClipboard():
+                return None
+        except Exception:
+            pass
+
+        try:
+            change_count = self.clipboard.changeCount()
+        except Exception:
+            change_count = None
+
+        if change_count is not None:
+            return f"change:{change_count}"
+
         mime_data = self.clipboard.mimeData()
         if not mime_data:
-            return
+            return None
 
-        formats = []
-        try:
-            formats = mime_data.formats()
-        except Exception:
-            logger.exception("Failed to read clipboard MIME formats")
-
-        item = None
         try:
             if mime_data.hasImage():
-                image = mime_data.imageData()
-                if image:
-                    buffer = QBuffer()
-                    buffer.open(QBuffer.OpenModeFlag.WriteOnly)
-                    try:
-                        if image.save(buffer, "PNG"):
-                            content = buffer.data().toBase64().data().decode()
-                            item = ClipboardItem(content=content, content_type="image")
-                    finally:
-                        buffer.close()
-            elif mime_data.hasUrls():
-                urls = mime_data.urls()
-                if urls:
-                    valid_urls = [url.toString() for url in urls if url.isValid()]
-                    if valid_urls:
-                        item = ClipboardItem(
-                            content="\n".join(valid_urls),
-                            content_type="url",
-                        )
-            elif "com.apple.pasteboard.promised-file-url" in formats:
-                promised_urls = mime_data.data("com.apple.pasteboard.promised-file-url")
-                if promised_urls:
-                    content = promised_urls.data().decode("utf-8", errors="ignore")
-                    if content:
-                        item = ClipboardItem(
-                            content=content,
-                            content_type="file-promise",
-                        )
-            elif mime_data.hasText():
-                content = mime_data.text()
-                if content and content.strip():
-                    if "e" in content.lower():
-                        try:
-                            num = float(content)
-                            content = f"{num:.10f}".rstrip("0").rstrip(".")
-                        except ValueError:
-                            pass
-                    item = ClipboardItem(content=content, content_type="text")
-            else:
-                for mime_format in formats:
-                    if mime_format in {"text/plain", "image/png"}:
-                        continue
-                    data = mime_data.data(mime_format)
-                    if data and len(data) < 1024 * 1024:
-                        item = ClipboardItem(
-                            content=str(
-                                {"mime_type": mime_format, "data": "binary_data"}
-                            ),
-                            content_type="binary",
-                        )
-                        break
+                return "image"
+
+            if mime_data.hasUrls():
+                urls = mime_data.urls() or []
+                joined = "\n".join(
+                    url.toString() for url in urls if url is not None and url.isValid()
+                )
+                digest = hashlib.sha256(joined.encode("utf-8")).hexdigest()
+                return f"urls:{digest}:{len(joined)}"
+
+            if mime_data.hasText():
+                text = mime_data.text() or ""
+                sample = text[:8192]
+                digest = hashlib.sha256(sample.encode("utf-8")).hexdigest()
+                return f"text:{digest}:{len(text)}"
+
+            return None
         except Exception:
-            logger.exception("Failed to process clipboard content")
+            logger.exception("Failed to build clipboard signature")
+            return None
+
+    def _poll_clipboard_signature(self) -> None:
+        current = self._build_clipboard_signature()
+        previous = self._clipboard_last_signature
+        if current is None or current == previous:
             return
 
-        if not item:
-            return
+        self._clipboard_last_signature = current
+        logger.debug("Clipboard signature changed; scheduling refresh")
+        self._schedule_clipboard_change()
 
-        for existing in self.items:
-            if (
-                existing.content == item.content
-                and existing.content_type == item.content_type
-            ):
-                existing.timestamp = datetime.now()
-                self._update_in_db(existing)
-                self.items.remove(existing)
-                self.items.insert(0, existing)
-                self.content_changed.emit(existing)
-                return
+    def _encode_clipboard_image_as_png(self) -> Optional[str]:
+        try:
+            image = self.clipboard.image()
+        except Exception:
+            logger.exception("Failed to read clipboard image")
+            return None
 
-        item.id = int(time.time() * 1000)
-        self.items.insert(0, item)
+        if image is None or image.isNull():
+            return None
 
-        while len(self.items) > self.max_items:
-            last_item = self.items.pop()
-            if not last_item.pinned:
-                self._remove_from_db(last_item.id)
+        buffer = QBuffer()
+        if not buffer.open(QBuffer.OpenModeFlag.WriteOnly):
+            return None
 
         try:
-            self._save_to_db(item)
-        except Exception:
-            logger.exception("Failed to persist clipboard item")
-        self.content_changed.emit(item)
+            if not image.save(buffer, "PNG"):
+                return None
+            raw = bytes(buffer.data())
+        finally:
+            buffer.close()
+
+        if not raw:
+            return None
+        return base64.b64encode(raw).decode("ascii")
+
+    def _on_clipboard_change(self) -> None:
+        self._clipboard_change_scheduled = False
+        self._clipboard_change_in_progress = True
+
+        try:
+            try:
+                if self.clipboard.ownsClipboard():
+                    return
+            except Exception:
+                pass
+
+            mime_data = self.clipboard.mimeData()
+            if not mime_data:
+                return
+
+            item = None
+            try:
+                if mime_data.hasUrls():
+                    urls = mime_data.urls()
+                    if urls:
+                        local_paths: list[str] = []
+                        remote_urls: list[str] = []
+                        for url in urls:
+                            if not url.isValid():
+                                continue
+                            if url.isLocalFile():
+                                local_path = url.toLocalFile()
+                                if local_path:
+                                    local_paths.append(local_path)
+                            else:
+                                remote_urls.append(url.toString())
+
+                        if local_paths:
+                            item = ClipboardItem(
+                                content="\n".join(local_paths),
+                                content_type="file-promise",
+                            )
+                        elif remote_urls and not mime_data.hasImage():
+                            item = ClipboardItem(
+                                content="\n".join(remote_urls),
+                                content_type="url",
+                            )
+
+                if item is None and mime_data.hasImage():
+                    encoded = self._encode_clipboard_image_as_png()
+                    if encoded:
+                        item = ClipboardItem(content=encoded, content_type="image")
+
+                if item is None and mime_data.hasText():
+                    content = mime_data.text()
+                    if content and content.strip():
+                        if "e" in content.lower():
+                            try:
+                                num = float(content)
+                                content = f"{num:.10f}".rstrip("0").rstrip(".")
+                            except ValueError:
+                                pass
+                        item = ClipboardItem(content=content, content_type="text")
+            except Exception:
+                logger.exception("Failed to process clipboard content")
+                return
+
+            if not item:
+                return
+
+            logger.debug(
+                "Captured clipboard item: type=%s chars=%s",
+                item.content_type,
+                len(item.content or ""),
+            )
+            for existing in self.items:
+                if (
+                    existing.content == item.content
+                    and existing.content_type == item.content_type
+                ):
+                    existing.timestamp = datetime.now()
+                    self._update_in_db(existing)
+                    self.items.remove(existing)
+                    self.items.insert(0, existing)
+                    self.content_changed.emit(existing)
+                    return
+
+            item.id = int(time.time() * 1000)
+            self.items.insert(0, item)
+
+            while len(self.items) > self.max_items:
+                last_item = self.items.pop()
+                if not last_item.pinned:
+                    self._remove_from_db(last_item.id)
+
+            try:
+                self._save_to_db(item)
+            except Exception:
+                logger.exception("Failed to persist clipboard item")
+            self.content_changed.emit(item)
+        finally:
+            self._clipboard_change_in_progress = False
+            if self._clipboard_change_needs_rerun:
+                self._clipboard_change_needs_rerun = False
+                self._schedule_clipboard_change()
 
     def _load_from_db(self):
         """从数据库加载所有剪贴板内容"""

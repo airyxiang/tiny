@@ -115,28 +115,37 @@ def install_qt_message_handler() -> None:
         return
 
     def handler(msg_type, context, message) -> None:
-        category = getattr(context, "category", "") if context is not None else ""
-        location = ""
-        if context is not None and getattr(context, "file", None) and getattr(
-            context, "line", None
-        ):
-            location = f"{context.file}:{context.line}"
+        try:
+            category = getattr(context, "category", "") if context is not None else ""
+            location = ""
+            if context is not None and getattr(context, "file", None) and getattr(
+                context, "line", None
+            ):
+                location = f"{context.file}:{context.line}"
 
-        prefix = "Qt"
-        if category:
-            prefix = f"{prefix}({category})"
-        if location:
-            prefix = f"{prefix} {location}"
+            prefix = "Qt"
+            if category:
+                prefix = f"{prefix}({category})"
+            if location:
+                prefix = f"{prefix} {location}"
 
-        text = f"{prefix}: {message}"
+            text = f"{prefix}: {message}"
 
-        if msg_type == QtMsgType.QtMsgType.QtFatalMsg:
-            logging.critical(text)
-        elif msg_type == QtMsgType.QtMsgType.QtCriticalMsg:
-            logging.error(text)
-        elif msg_type == QtMsgType.QtMsgType.QtWarningMsg:
-            logging.warning(text)
-        else:
-            logging.info(text)
+            msg_enum = getattr(QtMsgType, "QtMsgType", QtMsgType)
+            fatal = getattr(msg_enum, "QtFatalMsg", None)
+            critical = getattr(msg_enum, "QtCriticalMsg", None)
+            warning = getattr(msg_enum, "QtWarningMsg", None)
+
+            if fatal is not None and msg_type == fatal:
+                logging.critical(text)
+            elif critical is not None and msg_type == critical:
+                logging.error(text)
+            elif warning is not None and msg_type == warning:
+                logging.warning(text)
+            else:
+                logging.info(text)
+        except Exception:
+            # Never raise inside Qt's message handler.
+            logging.exception("Qt message handler failed")
 
     qInstallMessageHandler(handler)
