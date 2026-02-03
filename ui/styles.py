@@ -107,18 +107,21 @@ SCROLL_STYLE = """
 """
 
 MFA_STYLE = """
-    QWidget {
+    QScrollArea#mfa_scroll_area {
         background: rgba(255, 255, 255, 0.06);
         border: 1px solid rgba(255, 255, 255, 0.14);
         border-radius: 12px;
-        padding: 8px;
     }
-    QLabel {
+    QScrollArea#mfa_scroll_area QWidget {
+        background: transparent;
+        border: none;
+    }
+    QScrollArea#mfa_scroll_area QLabel {
         color: rgba(255, 255, 255, 0.92);
         background: transparent;
         border: none;
     }
-    QLineEdit {
+    QScrollArea#mfa_scroll_area QLineEdit {
         background: rgba(0, 0, 0, 0.35);
         border: 1px solid rgba(255, 255, 255, 0.18);
         border-radius: 10px;
@@ -156,29 +159,29 @@ BACKGROUND_FRAME_STYLE = """
 """
 
 CALCULATOR_STYLE = """
-    QWidget {
+#calculator_panel {
         background: rgba(255, 255, 255, 0.06);
         border: 1px solid rgba(255, 255, 255, 0.14);
         border-radius: 14px;
         color: rgba(255, 255, 255, 0.92);
     }
-    QPushButton {
+    #calculator_panel QPushButton {
         background: rgba(255, 255, 255, 0.10);
         border-radius: 10px;
         min-height: 30px;
         font-size: 14px;
     }
-    QPushButton:hover {
+    #calculator_panel QPushButton:hover {
         background: rgba(255, 255, 255, 0.16);
     }
-    QLineEdit {
+    #calculator_panel QLineEdit {
         background: rgba(0, 0, 0, 0.35);
         border: 1px solid rgba(255, 255, 255, 0.18);
         border-radius: 10px;
         padding: 7px 10px;
         color: rgba(170, 255, 170, 0.95);
     }
-    QComboBox {
+    #calculator_panel QComboBox {
         background: rgba(255, 255, 255, 0.10);
         border: 1px solid rgba(255, 255, 255, 0.18);
         border-radius: 10px;
@@ -188,7 +191,7 @@ CALCULATOR_STYLE = """
 
 EDITOR_STYLE = """
     QPlainTextEdit {
-        background-color: #2b2b2b;
+        background-color: #3a3a3a;
         color: #ffffff;
         border: none;
         selection-background-color: #214283;

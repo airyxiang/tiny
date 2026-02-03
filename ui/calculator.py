@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
+    QStyle,
     QVBoxLayout,
     QWidget,
 )
@@ -267,6 +268,7 @@ def _extract_file_paths_from_clipboard_text(text: str) -> list[str]:
 class CalculatorWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.setObjectName("calculator_root")
         self.init_ui()
         # 获取剪贴板引用，但不再监听变化
         self.clipboard = QApplication.clipboard()
@@ -280,7 +282,17 @@ class CalculatorWidget(QWidget):
         self.image_label.hide()  # 默认隐藏图片标签
 
     def init_ui(self):
-        main_layout = QHBoxLayout()
+        root_layout = QVBoxLayout()
+        # Align the panel border with the top area's default layout insets.
+        left_margin = self.style().pixelMetric(QStyle.PixelMetric.PM_LayoutLeftMargin)
+        right_margin = self.style().pixelMetric(QStyle.PixelMetric.PM_LayoutRightMargin)
+        root_layout.setContentsMargins(left_margin, 0, right_margin, 0)
+        root_layout.setSpacing(0)
+
+        panel = QWidget()
+        panel.setObjectName("calculator_panel")
+        main_layout = QHBoxLayout(panel)
+        main_layout.setContentsMargins(10, 10, 10, 10)
 
         # Left conversion/decode panel.
         conversion_container = QWidget()
@@ -313,7 +325,10 @@ class CalculatorWidget(QWidget):
         self.base_displays = {}
         for row_index, (label_text, key) in enumerate(fields):
             label = QLabel(label_text)
-            label.setStyleSheet("color: white;qproperty-alignment: AlignCenter;")
+            label.setStyleSheet("color: white;")
+            label.setAlignment(
+                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft
+            )
             value_display = QLineEdit()
             value_display.setReadOnly(True)
             value_display.setStyleSheet(CONVERSION_STYLE)
@@ -443,8 +458,8 @@ class CalculatorWidget(QWidget):
         main_layout.addWidget(calc_container)
         main_layout.setStretch(0, 1)  # 左侧占比
         main_layout.setStretch(1, 1)  # 右侧占比
-
-        self.setLayout(main_layout)
+        root_layout.addWidget(panel)
+        self.setLayout(root_layout)
 
     def update_from_clipboard(self, content=None, content_type=None):
         """从剪贴板更新显示内容，支持文本和图片"""

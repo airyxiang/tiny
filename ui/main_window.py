@@ -573,8 +573,10 @@ class ClipboardGUI(QMainWindow):
 
         # 创建滚动区域
         scroll_area = QScrollArea()
+        scroll_area.setObjectName("mfa_scroll_area")
         scroll_area.setWidgetResizable(True)
-        scroll_area.setStyleSheet(SCROLL_STYLE)
+        scroll_area.setFrameShape(QFrame.Shape.NoFrame)
+        scroll_area.setStyleSheet(SCROLL_STYLE + MFA_STYLE)
 
         # 修改 MFA 显示区域
         mfa_container = QWidget()
@@ -583,8 +585,11 @@ class ClipboardGUI(QMainWindow):
 
         self.mfa_displays = {}
         self.mfa_list = QWidget()
-        self.mfa_list.setStyleSheet(MFA_STYLE)
-        self.mfa_list.setLayout(QGridLayout())
+        self.mfa_list.setStyleSheet("background: transparent; border: none;")
+        mfa_list_layout = QGridLayout()
+        mfa_list_layout.setContentsMargins(8, 8, 8, 8)
+        mfa_list_layout.setSpacing(10)
+        self.mfa_list.setLayout(mfa_list_layout)
 
         scroll_area.setWidget(self.mfa_list)
         right_layout.addWidget(scroll_area)
