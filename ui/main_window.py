@@ -884,12 +884,17 @@ class ClipboardGUI(QMainWindow):
         self.background.setGeometry(0, 0, self.width(), self.height())
 
     def _on_clipboard_item_changed(self, item):
+        # Clipboard changes can arrive while the app is running in background.
+        # Updating UI is fine, but we must never show/raise windows (toast, etc.)
+        # because that can steal focus from the user's current app.
+        if self.isHidden() or not self.isVisible() or self.isMinimized():
+            return
+
         self.refresh_views()
         try:
             self.calculator.update_from_clipboard(item.content, item.content_type)
         except Exception:
             logger.exception("Failed to update calculator from clipboard item")
-        QTimer.singleShot(0, self.show_copy_success_toast)
 
     def update_favorites(self, items=None):
         self.favorites_list.clear()
@@ -950,6 +955,7 @@ class ClipboardGUI(QMainWindow):
 
         self.clipboard_manager.touch_item(clipboard_item.id)
         self.refresh_views()
+        QTimer.singleShot(0, self.show_copy_success_toast)
 
     def paste_from_clipboard_items(self, item):
         clipboard_item = self.copy_item_to_clipboard(item, self.clipboard_manager.items)
@@ -961,7 +967,13 @@ class ClipboardGUI(QMainWindow):
 
     def copy_from_favorite(self, item):
         """处理收藏区域双击事件"""
-        self.copy_item_to_clipboard(item, self.clipboard_manager.favorite_items)
+        clipboard_item = self.copy_item_to_clipboard(
+            item,
+            self.clipboard_manager.favorite_items,
+        )
+        if clipboard_item is None:
+            return
+        QTimer.singleShot(0, self.show_copy_success_toast)
 
     def refresh_views(self):
         query = self.search_input.text().strip().lower()

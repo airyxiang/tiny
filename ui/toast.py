@@ -12,15 +12,15 @@ class ToastNotification(QWidget):
         
         # 设置窗口属性 - 使用更强的窗口标志
         self.setWindowFlags(
-            Qt.WindowType.FramelessWindowHint |
-            Qt.WindowType.WindowStaysOnTopHint |
-            Qt.WindowType.Tool |
-            Qt.WindowType.NoDropShadowWindowHint
+            Qt.WindowType.ToolTip
+            | Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.NoDropShadowWindowHint
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WidgetAttribute.WA_AlwaysStackOnTop)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         
         # 创建布局
         layout = QVBoxLayout(self)
@@ -38,8 +38,9 @@ class ToastNotification(QWidget):
         
         # 设置样式
         self.setStyleSheet("""
-            background-color: rgba(40, 40, 40, 0.8);
-            border-radius: 10px;
+            background-color: rgba(28, 28, 30, 0.88);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: 12px;
         """)
         
         # 设置定时器自动关闭
@@ -62,6 +63,5 @@ class ToastNotification(QWidget):
         
         # 显示窗口
         self.show()
-        self.raise_()  # 确保窗口在最前面
 
         self.timer.start(self.duration)
