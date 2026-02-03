@@ -14,6 +14,7 @@ OPTIONS = {
         'PyQt6',
         # 'Cocoa',  # 添加这一行
         'pyotp',
+        'pynput',
     ],
     'includes': [
         'sqlite3',
@@ -25,7 +26,7 @@ OPTIONS = {
         'sys',
     ],
     'excludes': [
-        'test',
+        'test', 
         'tkinter',
         'setuptools._vendor',
         'pkg_resources._vendor',
@@ -42,6 +43,7 @@ OPTIONS = {
         'CFBundleVersion': "1.0.0",
         'CFBundleShortVersionString': "1.0.0",
         'NSHighResolutionCapable': True,
+        'NSAppSleepDisabled': True,
         'LSBackgroundOnly': False,
         'LSMinimumSystemVersion': '10.10',
         'NSAppleEventsUsageDescription': '需要使用快捷键来显示应用窗口',
@@ -53,5 +55,4 @@ setup(
     app=APP,
     data_files=DATA_FILES,
     options={'py2app': OPTIONS},
-    setup_requires=['py2app'],
 )

@@ -1,91 +1,59 @@
+import logging
 import sys
 
 from PyQt6.QtCore import QTimer, Qt
 from PyQt6.QtGui import QIcon
-from PyQt6.QtWidgets import QApplication, QSystemTrayIcon, QMenu
+from PyQt6.QtWidgets import QApplication, QSystemTrayIcon, QMenu, QMessageBox
 
+from configuration.hotkey import SHOW
 from core.clipboard.manager import ClipboardManager
+from core.database.db import DB
+from core.hotkey import GlobalHotkey
+from core.logging_utils import (
+    configure_logging,
+    get_app_paths,
+    install_crash_handlers,
+    install_qt_message_handler,
+)
 from ui.main_window import ClipboardGUI
 
 
-#
-#
-# def update_mfa_codes(window):
-#     codes = MFAService.get_all_codes()
-#
-#     # 清理旧的显示
-#     for widget in window.mfa_displays.values():
-#         widget.setParent(None)
-#     window.mfa_displays.clear()
-#
-#     # 创建新的显示
-#     mfa_layout = QGridLayout()
-#     for i, code in enumerate(codes):
-#         name_label = QLabel(code.name)
-#         name_label.setStyleSheet("color: white;")
-#
-#         code_display = QLineEdit(code.code)
-#         code_display.setReadOnly(True)
-#         code_display.setStyleSheet("""
-#             background: rgba(0, 0, 0, 100);
-#             border: 1px solid #555;
-#             border-radius: 5px;
-#             padding: 5px;
-#             color: #00ff00;
-#             font-family: monospace;
-#         """)
-#         code_display.mouseDoubleClickEvent = lambda _, text=code.code: QApplication.clipboard().setText(text)
-#
-#         mfa_layout.addWidget(name_label, i, 0)
-#         mfa_layout.addWidget(code_display, i, 1)
-#
-#         window.mfa_displays[code.name] = code_display
-#
-#     # 如果之前的布局存在，先清除
-#     if window.mfa_list.layout():
-#         QWidget().setLayout(window.mfa_list.layout())
-#
-#     window.mfa_list.setLayout(mfa_layout)
-#
+def _ensure_global_hotkey_is_alive(
+    global_hotkey: GlobalHotkey,
+    shortcut: str,
+) -> None:
+    if global_hotkey.is_listening():
+        return
+
+    result = global_hotkey.ensure_registered()
+    if not result.success:
+        logging.warning(
+            "Global hotkey listener is not running; re-register failed: %s (%s)",
+            shortcut,
+            result.error,
+        )
+
 
 def main():
+    paths = get_app_paths()
+    configure_logging(paths.log_path)
+    install_qt_message_handler()
+    fault_file = install_crash_handlers(paths.fault_log_path)
+
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
 
-    clipboard_manager = ClipboardManager()
+    db = DB()
+    stored_max_items = db.get_setting("max_items")
+    max_items = int(stored_max_items) if stored_max_items else 100
+
+    stored_hotkey = db.get_setting("show_hotkey")
+    show_hotkey = stored_hotkey or SHOW
+
+    clipboard_manager = ClipboardManager(max_items=max_items)
     window = ClipboardGUI(clipboard_manager)
     # window.setOpacity(1)
     window.toggle_window_top()
-
-    # 获取剪贴板引用
-    clipboard = QApplication.clipboard()
-
-    # 上一次剪贴板内容，用于避免重复提示
-    last_clipboard_content = clipboard.text()
-
-    # 剪贴板变化处理函数
-    def on_clipboard_change():
-        # 更新剪贴板管理器
-        clipboard_manager._on_clipboard_change()
-
-        # 如果计算器窗口存在，更新计算器显示
-        if hasattr(window, 'calculator_widget'):
-            window.calculator_widget.update_from_clipboard()
-
-        # 显示提示窗口
-        current_content = clipboard.text()
-        nonlocal last_clipboard_content
-
-        # 如果内容有变化且不为空，显示提示
-        if current_content and current_content != last_clipboard_content:
-            last_clipboard_content = current_content
-            # 创建并显示提示窗口
-            # toast = ToastNotification("复制成功", None)
-            # toast.show_toast()
-            window.show_copy_success_toast()
-
-    # 连接剪贴板变化信号
-    clipboard.dataChanged.connect(on_clipboard_change)
 
     # 确保即使窗口隐藏也能继续监听剪贴板
     window.setAttribute(Qt.WidgetAttribute.WA_QuitOnClose, False)
@@ -105,16 +73,53 @@ def main():
 
     # 创建托盘菜单
     menu = QMenu()
-    show_action = menu.addAction("显示")
-    show_action.triggered.connect(window.show_and_activate)  # 使用show_and_activate而不是show
+    toggle_action = menu.addAction("显示/隐藏")
+    toggle_action.triggered.connect(window.toggle_visibility)
     quit_action = menu.addAction("退出")
     quit_action.triggered.connect(app.quit)
 
     tray.setContextMenu(menu)
     tray.show()
 
+    # Register the global hotkey so the window can be summoned anywhere.
+    global_hotkey = GlobalHotkey(show_hotkey, window)
+    global_hotkey.triggered.connect(window.toggle_visibility)
+    result = global_hotkey.register()
+    if not result.success:
+        logging.error(
+            "Failed to register global hotkey %s: %s",
+            show_hotkey,
+            result.error,
+        )
+        normalized = result.normalized_shortcut or "<unknown>"
+        QMessageBox.warning(
+            window,
+            "Hotkey registration failed",
+            "Global hotkey could not be registered.\n\n"
+            f"Shortcut: {show_hotkey}\n"
+            f"Normalized: {normalized}\n"
+            f"Error: {result.error}\n\n"
+            "On macOS, grant permissions in:\n"
+            "System Settings → Privacy & Security → Accessibility\n"
+            "and possibly Input Monitoring.",
+        )
+
+    window.global_hotkey = global_hotkey
+    app.aboutToQuit.connect(window.unregister_global_hotkey)
+
+    hotkey_watchdog = QTimer(window)
+    hotkey_watchdog.setInterval(30_000)
+    hotkey_watchdog.timeout.connect(
+        lambda: _ensure_global_hotkey_is_alive(global_hotkey, show_hotkey)
+    )
+    hotkey_watchdog.start()
+
     window.show()
-    sys.exit(app.exec())
+    try:
+        sys.exit(app.exec())
+    finally:
+        if fault_file is not None:
+            fault_file.close()
 
 
 if __name__ == '__main__':

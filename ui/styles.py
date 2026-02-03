@@ -53,32 +53,35 @@ BUTTON_STYLE = """
 
 SEARCH_STYLE = """
     QLineEdit {
-        border: 1px solid #555;
-        border-radius: 15px;
-        padding: 5px 15px;
-        background: rgba(255, 255, 255, 200);
-        color: #333;
-        margin: 5px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 12px;
+        padding: 7px 12px;
+        background: rgba(255, 255, 255, 0.10);
+        color: rgba(255, 255, 255, 0.90);
+        margin: 6px;
+    }
+    QLineEdit::placeholder {
+        color: rgba(255, 255, 255, 0.45);
     }
 """
 
 PAST_STYLE = """
     QListWidget {
-        background: rgba(0, 0, 0, 50);
-        border: 1px solid rgba(255, 255, 255, 50);
-        border-radius: 5px;
-        padding: 5px;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 12px;
+        padding: 8px;
     }
     QListWidget::item {
-        background: rgba(255, 255, 255, 180);
-        border-radius: 5px;
-        margin: 3px;
-        padding: 5px 10px;
+        color: rgba(255, 255, 255, 0.92);
+        border-radius: 10px;
+        margin: 4px;
+        padding: 8px 12px;
         display: inline-block;
         float: left;
     }
     QListWidget::item:selected {
-        background: rgba(0, 120, 215, 180);
+        background: rgba(10, 132, 255, 0.70);
         color: white;
     }
 """
@@ -89,14 +92,14 @@ SCROLL_STYLE = """
         border: none;
     }
     QScrollBar:vertical {
-        background: rgba(255, 255, 255, 30);
+        background: rgba(255, 255, 255, 0.06);
         width: 10px;
         border-radius: 5px;
     }
     QScrollBar::handle:vertical {
-        background: rgba(255, 255, 255, 60);
+        background: rgba(255, 255, 255, 0.22);
         border-radius: 5px;
-        min-height: 20px;
+        min-height: 22px;
     }
     QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
         height: 0px;
@@ -104,41 +107,43 @@ SCROLL_STYLE = """
 """
 
 MFA_STYLE = """
-    QWidget {
-        background: rgba(0, 0, 0, 50);
-        border: 1px solid rgba(255, 255, 255, 50);
-        border-radius: 5px;
-        padding: 5px;
+    QScrollArea#mfa_scroll_area {
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 12px;
     }
-    QLabel {
-        color: white;
+    QScrollArea#mfa_scroll_area QWidget {
         background: transparent;
         border: none;
     }
-    QLineEdit {
-        background: rgba(0, 0, 0, 100);
-        border: 1px solid #555;
-        border-radius: 5px;
-        padding: 5px;
-        color: #00ff00;
-        font-family: monospace;
+    QScrollArea#mfa_scroll_area QLabel {
+        color: rgba(255, 255, 255, 0.92);
+        background: transparent;
+        border: none;
+    }
+    QScrollArea#mfa_scroll_area QLineEdit {
+        background: rgba(0, 0, 0, 0.35);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 10px;
+        padding: 7px 10px;
+        color: rgba(170, 255, 170, 0.95);
+        font-family: Menlo, monospace;
     }
 """
 
 BACKGROUND_STYLE = """
     #background {
-        background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-            stop:0 rgba(40, 40, 40, 230),
-            stop:1 rgba(80, 80, 80, 230));
-        border-radius: 10px;
+        background: rgba(28, 28, 30, 0.88);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 14px;
     }
     QPushButton {
         background: transparent;
-        color: white;
+        color: rgba(255, 255, 255, 0.92);
         border: none;
     }
     QPushButton:hover {
-        background: rgba(255, 255, 255, 30);
+        background: rgba(255, 255, 255, 0.10);
     }
     QWidget {
         background: transparent;
@@ -147,46 +152,46 @@ BACKGROUND_STYLE = """
 
 BACKGROUND_FRAME_STYLE = """
     QFrame#background {
-        background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-            stop:0 rgba(40, 40, 40, 230),
-            stop:1 rgba(80, 80, 80, 230));
-        border-radius: 10px;
+        background: rgba(28, 28, 30, 0.88);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 14px;
     }
 """
 
 CALCULATOR_STYLE = """
-    QWidget {
-        background: rgba(255, 255, 255, 20);
-        border-radius: 10px;
-        color: white;
+#calculator_panel {
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 14px;
+        color: rgba(255, 255, 255, 0.92);
     }
-    QPushButton {
-        background: rgba(255, 255, 255, 30);
-        border-radius: 5px;
+    #calculator_panel QPushButton {
+        background: rgba(255, 255, 255, 0.10);
+        border-radius: 10px;
         min-height: 30px;
         font-size: 14px;
     }
-    QPushButton:hover {
-        background: rgba(255, 255, 255, 50);
+    #calculator_panel QPushButton:hover {
+        background: rgba(255, 255, 255, 0.16);
     }
-    QLineEdit {
-        background: rgba(0, 0, 0, 100);
-        border: 1px solid #555;
-        border-radius: 5px;
-        padding: 5px;
-        color: #00ff00;
+    #calculator_panel QLineEdit {
+        background: rgba(0, 0, 0, 0.35);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 10px;
+        padding: 7px 10px;
+        color: rgba(170, 255, 170, 0.95);
     }
-    QComboBox {
-        background: rgba(255, 255, 255, 30);
-        border: 1px solid #555;
-        border-radius: 5px;
-        padding: 5px;
+    #calculator_panel QComboBox {
+        background: rgba(255, 255, 255, 0.10);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 10px;
+        padding: 7px 10px;
     }
 """
 
 EDITOR_STYLE = """
     QPlainTextEdit {
-        background-color: #2b2b2b;
+        background-color: #3a3a3a;
         color: #ffffff;
         border: none;
         selection-background-color: #214283;
@@ -252,30 +257,31 @@ ADJUST_STYLE = """
 """
 
 CODE_DISPLAY = """
-    background: rgba(0, 0, 0, 100);
-    border: 1px solid #555;
-    border-radius: 5px;
-    padding: 5px;
-    color: #00ff00;
-    font-family: monospace;
-    max-width: 100px;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 10px;
+    padding: 7px 10px;
+    color: rgba(170, 255, 170, 0.95);
+    font-family: Menlo, monospace;
+    max-width: 120px;
 """
 
 FAVORITES_STYLE = """
     QListWidget {
-        background: rgba(0, 0, 0, 50);
-        border: 1px solid rgba(255, 255, 255, 50);
-        border-radius: 5px;
-        padding: 5px;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 12px;
+        padding: 8px;
     }
     QListWidget::item {
-        background: rgba(255, 255, 255, 180);
-        border-radius: 5px;
-        margin: 2px 5px;
-        padding: 5px;
+        background: rgba(255, 255, 255, 0.10);
+        color: rgba(255, 255, 255, 0.92);
+        border-radius: 10px;
+        margin: 3px 4px;
+        padding: 7px 10px;
     }
     QListWidget::item:selected {
-        background: rgba(0, 120, 215, 180);
+        background: rgba(10, 132, 255, 0.70);
         color: white;
     }
 """
