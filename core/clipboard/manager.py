@@ -2,7 +2,6 @@ import base64
 import hashlib
 import logging
 import platform
-import time
 from datetime import datetime
 from typing import Optional
 
@@ -188,12 +187,6 @@ class ClipboardManager(QObject):
                 if item is None and mime_data.hasText():
                     content = mime_data.text()
                     if content and content.strip():
-                        if "e" in content.lower():
-                            try:
-                                num = float(content)
-                                content = f"{num:.10f}".rstrip("0").rstrip(".")
-                            except ValueError:
-                                pass
                         item = ClipboardItem(content=content, content_type="text")
             except Exception:
                 logger.exception("Failed to process clipboard content")
@@ -219,18 +212,14 @@ class ClipboardManager(QObject):
                     self.content_changed.emit(existing)
                     return
 
-            item.id = int(time.time() * 1000)
-            self.items.insert(0, item)
-
-            while len(self.items) > self.max_items:
-                last_item = self.items.pop()
-                if not last_item.pinned:
-                    self._remove_from_db(last_item.id)
-
             try:
-                self._save_to_db(item)
+                item.id = self._save_to_db(item)
             except Exception:
                 logger.exception("Failed to persist clipboard item")
+                return
+
+            self.items.insert(0, item)
+            self._trim_items_to_limit()
             self.content_changed.emit(item)
         finally:
             self._clipboard_change_in_progress = False
@@ -245,7 +234,7 @@ class ClipboardManager(QObject):
 
     def _save_to_db(self, item):
         """保存新的剪贴板内容到数据库"""
-        self.db.save_item(item)
+        return self.db.save_item(item)
 
     def _update_in_db(self, item):
         """更新数据库中的剪贴板内容"""
@@ -254,6 +243,24 @@ class ClipboardManager(QObject):
     def _remove_from_db(self, item_id):
         """从数据库中删除剪贴板内容"""
         self.db.remove_item(item_id)
+
+    def _trim_items_to_limit(self) -> None:
+        while len(self.items) > self.max_items:
+            removable_index = None
+            for index in range(len(self.items) - 1, -1, -1):
+                if not self.items[index].pinned:
+                    removable_index = index
+                    break
+
+            if removable_index is None:
+                return
+
+            removable_item = self.items.pop(removable_index)
+            self._remove_from_db(removable_item.id)
+
+    def set_max_items(self, max_items: int) -> None:
+        self.max_items = max_items
+        self._trim_items_to_limit()
 
     def search(self, query, tags=None):
         results = []

@@ -352,7 +352,7 @@ class CalculatorWidget(QWidget):
         # 在 CalculatorWidget 的 init_ui 方法中
         self.result_display = CodeEditor()
         self.result_display.setReadOnly(False)
-        self.result_display.setMinimumHeight(200)
+        self.result_display.setMinimumHeight(240)
         # self.result_display.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
 
         # 创建一个容器来包装文本框和按钮
@@ -452,6 +452,9 @@ class CalculatorWidget(QWidget):
         date_layout.addWidget(utc_container)
 
         calc_layout.addWidget(date_container, 5, 0, 1, 4)
+        for row in range(5):
+            calc_layout.setRowStretch(row, 1)
+        calc_layout.setRowStretch(5, 0)
 
         # 设置左右区域的比例（1:1）
         main_layout.addWidget(conversion_scroll)

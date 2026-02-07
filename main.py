@@ -59,10 +59,10 @@ def main():
     window.setAttribute(Qt.WidgetAttribute.WA_QuitOnClose, False)
     window.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True)
 
-    # 设置定时器更新 MFA 代码
+    # 设置定时器按 30 秒窗口刷新 MFA 代码
     timer = QTimer()
-    timer.timeout.connect(window.update_mfa_codes)
-    timer.start(60000)  # 每分钟更新一次
+    timer.timeout.connect(window.update_mfa_codes_if_needed)
+    timer.start(1000)
 
     # 初始化显示
     window.update_mfa_codes()

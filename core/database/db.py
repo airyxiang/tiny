@@ -1,37 +1,63 @@
 import json
 import os
+import shutil
 import sqlite3
 import sys
 from datetime import datetime
+from pathlib import Path
 from typing import Optional
 
 from core.database.models import ClipboardItem, TwoFactorSecret
 
+APP_NAME = "clip-panel"
+DB_FILENAME = "devbox.db"
+
+
+def _resolve_data_dir() -> Path:
+    custom_dir = os.environ.get("CLIP_PANEL_DATA_DIR")
+    if custom_dir:
+        return Path(custom_dir).expanduser()
+
+    home = Path.home()
+    if sys.platform == "darwin":
+        return home / "Library" / "Application Support" / APP_NAME
+    if sys.platform.startswith("win"):
+        appdata = os.environ.get("APPDATA")
+        return Path(appdata) / APP_NAME if appdata else home / APP_NAME
+
+    state_home = os.environ.get("XDG_STATE_HOME")
+    if state_home:
+        return Path(state_home) / APP_NAME
+    return home / ".local" / "state" / APP_NAME
+
+
+def _resolve_legacy_db_path() -> Path:
+    if getattr(sys, "frozen", False):
+        app_root = Path(sys.executable).resolve().parents[2]
+    else:
+        app_root = Path(__file__).resolve().parents[2]
+    return app_root.parent / "instance" / DB_FILENAME
+
 
 class DB:
     def __init__(self):
-        # 确定应用根目录
-        if getattr(sys, 'frozen', False):
-            # 打包应用的情况
-            app_root = os.path.dirname(os.path.dirname(os.path.dirname(sys.executable)))
+        custom_db_path = os.environ.get("CLIP_PANEL_DB_PATH")
+        if custom_db_path:
+            db_path = Path(custom_db_path).expanduser()
+            db_path.parent.mkdir(parents=True, exist_ok=True)
         else:
-            # 开发环境的情况
-            app_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            data_dir = _resolve_data_dir()
+            data_dir.mkdir(parents=True, exist_ok=True)
+            db_path = data_dir / DB_FILENAME
 
-        # 创建 instance 目录（与工程目录同级）
-        instance_dir = os.path.join(os.path.dirname(app_root), 'instance')
-        if not os.path.exists(instance_dir):
-            os.makedirs(instance_dir)
+            legacy_path = _resolve_legacy_db_path()
+            if not db_path.exists() and legacy_path.exists():
+                try:
+                    shutil.copy2(legacy_path, db_path)
+                except OSError:
+                    pass
 
-        # 设置数据库路径
-        self.db_path = os.path.join(instance_dir, 'devbox.db')
-
-        # 如果数据库不存在，且应用是打包状态，从资源目录复制初始数据库
-        # if not os.path.exists(self.db_path) and getattr(sys, 'frozen', False):
-        #     resource_db = os.path.join(os.path.dirname(sys.executable), '..', 'Resources', 'devbox.db')
-        #     if os.path.exists(resource_db):
-        #         import shutil
-        #         shutil.copy2(resource_db, self.db_path)
+        self.db_path = str(db_path)
 
         self._init_db()
 
@@ -95,20 +121,41 @@ class DB:
                 (key, value),
             )
 
-    def save_item(self, item):
+    def save_item(self, item) -> int:
         with sqlite3.connect(self.db_path) as conn:
-            conn.execute("""
-                INSERT INTO clipboard_items 
+            if item.id is None:
+                cursor = conn.execute(
+                    """
+                    INSERT INTO clipboard_items
+                    (content, content_type, timestamp, tags, pinned)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (
+                        item.content,
+                        item.content_type,
+                        item.timestamp.isoformat(),
+                        json.dumps(item.tags),
+                        1 if item.pinned else 0,
+                    ),
+                )
+                return int(cursor.lastrowid)
+
+            conn.execute(
+                """
+                INSERT INTO clipboard_items
                 (id, content, content_type, timestamp, tags, pinned)
                 VALUES (?, ?, ?, ?, ?, ?)
-            """, (
-                item.id,
-                item.content,
-                item.content_type,
-                item.timestamp.isoformat(),
-                json.dumps(item.tags),
-                1 if item.pinned else 0
-            ))
+                """,
+                (
+                    item.id,
+                    item.content,
+                    item.content_type,
+                    item.timestamp.isoformat(),
+                    json.dumps(item.tags),
+                    1 if item.pinned else 0,
+                ),
+            )
+            return int(item.id)
 
     def load_items(self) -> [ClipboardItem]:
         with sqlite3.connect(self.db_path) as conn:

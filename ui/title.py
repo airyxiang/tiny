@@ -80,7 +80,10 @@ class CustomTitleBar(QWidget):
             padding: 2px 5px;
             border-radius: 3px;
         """)
-        self.public_ip_label.setText("IP: ...")
+        self.public_ip_label.setText("IP: Hidden")
+        self.public_ip_label.setToolTip("点击后查询公网 IP")
+        self.public_ip_label.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.public_ip_label.mousePressEvent = self.request_public_ip
         layout.addWidget(self.public_ip_label)
 
         # 添加时间戳显示标签（移动到透明度滑块左侧）
@@ -146,6 +149,9 @@ class CustomTitleBar(QWidget):
     def refresh_public_ip_if_stale(self) -> None:
         if not self._public_ip_is_stale:
             return
+        self.refresh_public_ip()
+
+    def request_public_ip(self, _event=None) -> None:
         self.refresh_public_ip()
 
     def refresh_public_ip(self) -> None:
