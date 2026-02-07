@@ -1,0 +1,117 @@
+import logging
+
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QListWidgetItem, QMainWindow
+
+from .styles import TITLE_BAR_STYLE
+
+logger = logging.getLogger(__name__)
+
+
+class MainWindowWindowingMixin:
+    def focus_search(self):
+        self.search_input.setFocus()
+        self.search_input.selectAll()
+
+    def showEvent(self, event):
+        QMainWindow.showEvent(self, event)
+        self.focus_search()
+
+    def focusInEvent(self, event):
+        QMainWindow.focusInEvent(self, event)
+        self.focus_search()
+
+    def hideToBackground(self):
+        self.hide()
+
+    def show_and_activate(self):
+        self.show()
+        self.setWindowState(
+            self.windowState() & ~Qt.WindowState.WindowMinimized
+            | Qt.WindowState.WindowActive
+        )
+        self.raise_()
+        self.activateWindow()
+        self.focus_search()
+
+    def toggle_visibility(self):
+        if self.isVisible():
+            self.hideToBackground()
+        else:
+            self.show_and_activate()
+
+    def unregister_global_hotkey(self) -> None:
+        if self.global_hotkey is None:
+            return
+        self.global_hotkey.unregister()
+
+    def toggle_window_top(self):
+        self.is_top = not self.is_top
+        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, self.is_top)
+        self.setAttribute(Qt.WidgetAttribute.WA_AlwaysStackOnTop, self.is_top)
+        self.title_bar.pin_button.setChecked(self.is_top)
+        self.title_bar.pin_button.setStyleSheet(TITLE_BAR_STYLE)
+        self.show()
+        self.raise_()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.old_pos = event.globalPosition().toPoint()
+
+    def mouseMoveEvent(self, event):
+        if self.old_pos:
+            delta = event.globalPosition().toPoint() - self.old_pos
+            self.move(self.pos() + delta)
+            self.old_pos = event.globalPosition().toPoint()
+
+    def mouseReleaseEvent(self, event):
+        self.old_pos = None
+
+    def setOpacity(self, opacity):
+        value = opacity / 100.0
+        self.setWindowOpacity(value)
+
+    def pin_item(self, item_id):
+        self.clipboard_manager.pin_item(item_id)
+        self.update_list()
+
+    def closeEvent(self, event):
+        event.ignore()
+        self.hide()
+
+    def hideEvent(self, event):
+        QMainWindow.hideEvent(self, event)
+
+    def toggle_maximize(self):
+        if self.isMaximized():
+            self.showNormal()
+            self.title_bar.max_button.setText("+")
+        else:
+            self.showMaximized()
+
+    def resizeEvent(self, event):
+        QMainWindow.resizeEvent(self, event)
+        self.background.setGeometry(0, 0, self.width(), self.height())
+
+    def _on_clipboard_item_changed(self, item):
+        if self.isHidden() or not self.isVisible() or self.isMinimized():
+            return
+
+        self.refresh_views()
+        try:
+            self.calculator.update_from_clipboard(item.content, item.content_type)
+        except Exception:
+            logger.exception("Failed to update calculator from clipboard item")
+
+    def update_favorites(self, items=None):
+        self.favorites_list.clear()
+        favorite_items = (
+            items if items is not None else self.clipboard_manager.favorite_items
+        )
+        for item in favorite_items:
+            if item.tags:
+                favorite_item = QListWidgetItem()
+                display_text = f" {item.tags} "
+                favorite_item.setText(display_text)
+                favorite_item.setData(Qt.ItemDataRole.UserRole, item.id)
+                self.favorites_list.addItem(favorite_item)
