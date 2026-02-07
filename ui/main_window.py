@@ -28,6 +28,8 @@ class ClipboardGUI(
     _build_clipboard_panel = MainWindowLayoutMixin._build_clipboard_panel
     _build_right_panel = MainWindowLayoutMixin._build_right_panel
     _apply_initial_window_geometry = MainWindowLayoutMixin._apply_initial_window_geometry
+    toggle_minimal_mode = MainWindowLayoutMixin.toggle_minimal_mode
+    _apply_minimal_mode = MainWindowLayoutMixin._apply_minimal_mode
 
     _on_view_toggle = MainWindowViewsMixin._on_view_toggle
     _apply_clipboard_view_mode = MainWindowViewsMixin._apply_clipboard_view_mode
@@ -51,9 +53,13 @@ class ClipboardGUI(
     show_favorite_content = MainWindowClipboardActionsMixin.show_favorite_content
     show_copy_success_toast = MainWindowClipboardActionsMixin.show_copy_success_toast
     copy_from_clipboard_items = MainWindowClipboardActionsMixin.copy_from_clipboard_items
+    copy_from_clipboard_items_quick = (
+        MainWindowClipboardActionsMixin.copy_from_clipboard_items_quick
+    )
     paste_from_clipboard_items = MainWindowClipboardActionsMixin.paste_from_clipboard_items
     copy_from_favorite = MainWindowClipboardActionsMixin.copy_from_favorite
     _send_paste_keystroke = MainWindowClipboardActionsMixin._send_paste_keystroke
+    _on_clipboard_item_clicked = MainWindowClipboardActionsMixin._on_clipboard_item_clicked
 
     eventFilter = MainWindowKeyboardMixin.eventFilter
 
@@ -82,7 +88,12 @@ class ClipboardGUI(
         self.clipboard_manager = clipboard_manager
         self.clipboard_manager.content_changed.connect(self._on_clipboard_item_changed)
         self._clipboard_view_mode = "cards"
+        self._saved_clipboard_view_mode = "cards"
+        self._minimal_mode = False
         self._mfa_last_slot: int | None = None
+        self.list_widget = None
+        self.minimal_search_input = None
+        self._normal_size_before_minimal: tuple[int, int] | None = None
         self.init_ui()
         self.old_pos = None
         self.is_top = False

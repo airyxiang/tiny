@@ -52,7 +52,14 @@ class MainWindowClipboardActionsMixin:
     def _on_clipboard_current_item_changed(self, current, _previous):
         if current is None:
             return
+        if self._minimal_mode:
+            return
         self.show_item_content(current)
+
+    def _on_clipboard_item_clicked(self, item):
+        if not self._minimal_mode:
+            return
+        self.copy_from_clipboard_items_quick(item)
 
     def show_item_content(self, item):
         """显示选中项的内容"""
@@ -94,6 +101,14 @@ class MainWindowClipboardActionsMixin:
         self.clipboard_manager.touch_item(clipboard_item.id)
         self.refresh_views()
         QTimer.singleShot(0, self.show_copy_success_toast)
+
+    def copy_from_clipboard_items_quick(self, item):
+        clipboard_item = self.copy_item_to_clipboard(
+            item,
+            self.clipboard_manager.items,
+        )
+        if clipboard_item is None:
+            return
 
     def paste_from_clipboard_items(self, item):
         clipboard_item = self.copy_item_to_clipboard(

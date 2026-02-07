@@ -10,6 +10,11 @@ logger = logging.getLogger(__name__)
 
 class MainWindowWindowingMixin:
     def focus_search(self):
+        if self._minimal_mode:
+            if self.minimal_search_input is not None:
+                self.minimal_search_input.setFocus()
+                self.minimal_search_input.selectAll()
+            return
         self.search_input.setFocus()
         self.search_input.selectAll()
 
@@ -98,6 +103,8 @@ class MainWindowWindowingMixin:
             return
 
         self.refresh_views()
+        if self._minimal_mode:
+            return
         try:
             self.calculator.update_from_clipboard(item.content, item.content_type)
         except Exception:

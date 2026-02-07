@@ -49,11 +49,15 @@ class MainWindowLayoutMixin:
 
         self._build_search_input()
 
-        middle_container = QWidget()
-        middle_layout = QHBoxLayout(middle_container)
-        middle_layout.addWidget(self._build_clipboard_panel(), 7)
-        middle_layout.addWidget(self._build_right_panel(), 3)
-        bg_layout.addWidget(middle_container)
+        self.middle_container = QWidget()
+        self.middle_layout = QHBoxLayout(self.middle_container)
+        self.middle_layout.setContentsMargins(0, 0, 0, 0)
+        self.middle_layout.setSpacing(12)
+        self.clipboard_panel = self._build_clipboard_panel()
+        self.right_panel = self._build_right_panel()
+        self.middle_layout.addWidget(self.clipboard_panel, 7)
+        self.middle_layout.addWidget(self.right_panel, 3)
+        bg_layout.addWidget(self.middle_container)
 
         self.setStyleSheet(BACKGROUND_STYLE)
         self.background.setStyleSheet(BACKGROUND_FRAME_STYLE)
@@ -64,6 +68,7 @@ class MainWindowLayoutMixin:
 
         main_layout.addWidget(self.background)
         self._apply_initial_window_geometry()
+        self._apply_minimal_mode()
         self.update_favorites()
 
     def _build_search_input(self) -> None:
@@ -73,14 +78,22 @@ class MainWindowLayoutMixin:
         self.search_input.setStyleSheet(SEARCH_STYLE)
         self.search_input.installEventFilter(self)
 
+        self.minimal_search_input = QLineEdit()
+        self.minimal_search_input.setPlaceholderText("搜索剪贴板...")
+        self.minimal_search_input.textChanged.connect(self.search_items)
+        self.minimal_search_input.setStyleSheet(SEARCH_STYLE)
+        self.minimal_search_input.installEventFilter(self)
+        self.minimal_search_input.hide()
+
     def _build_clipboard_panel(self) -> QWidget:
         clipboard_container = QWidget()
         clipboard_layout = QVBoxLayout(clipboard_container)
         clipboard_layout.setContentsMargins(0, 0, 0, 0)
         clipboard_layout.setSpacing(10)
+        clipboard_layout.addWidget(self.minimal_search_input)
 
-        filter_container = QWidget()
-        filter_layout = QHBoxLayout(filter_container)
+        self.filter_container = QWidget()
+        filter_layout = QHBoxLayout(self.filter_container)
         filter_layout.setContentsMargins(10, 6, 10, 6)
         filter_layout.setSpacing(30)
 
@@ -124,7 +137,7 @@ class MainWindowLayoutMixin:
         for checkbox in self._type_filter_checkboxes:
             checkbox.toggled.connect(self._on_filter_specific_toggled)
 
-        clipboard_layout.addWidget(filter_container)
+        clipboard_layout.addWidget(self.filter_container)
 
         self.list_widget = DraggableListWidget()
         self.list_widget.setStyleSheet(PAST_STYLE)
@@ -134,6 +147,7 @@ class MainWindowLayoutMixin:
             self._on_clipboard_current_item_changed
         )
         self.list_widget.itemDoubleClicked.connect(self.copy_from_clipboard_items)
+        self.list_widget.itemClicked.connect(self._on_clipboard_item_clicked)
         self.list_widget.installEventFilter(self)
         self.view_toggle_button.blockSignals(True)
         self.view_toggle_button.setChecked(self._clipboard_view_mode == "list")
@@ -210,3 +224,40 @@ class MainWindowLayoutMixin:
         x = (screen.width() - self.width()) // 2
         y = (screen.height() - self.height()) // 2
         self.move(x, y)
+
+    def toggle_minimal_mode(self, enabled: bool) -> None:
+        self._minimal_mode = bool(enabled)
+        if self._minimal_mode:
+            self._normal_size_before_minimal = (self.width(), self.height())
+            self._saved_clipboard_view_mode = self._clipboard_view_mode
+            self._clipboard_view_mode = "list"
+            self.search_input.clear()
+            self.minimal_search_input.clear()
+            target_width = max(420, self.width() // 2)
+            self.resize(target_width, self.height())
+        else:
+            self._clipboard_view_mode = self._saved_clipboard_view_mode
+            self.minimal_search_input.clear()
+            if self._normal_size_before_minimal is not None:
+                width, height = self._normal_size_before_minimal
+                self.resize(width, height)
+            self._normal_size_before_minimal = None
+
+        self._apply_minimal_mode()
+        self.refresh_views()
+
+    def _apply_minimal_mode(self) -> None:
+        self.minimal_search_input.setVisible(self._minimal_mode)
+        self.search_input.setVisible(not self._minimal_mode)
+        self.filter_container.setVisible(not self._minimal_mode)
+        self.right_panel.setVisible(not self._minimal_mode)
+        self.calculator.setVisible(not self._minimal_mode)
+
+        self._apply_clipboard_view_mode()
+        self.title_bar.set_minimal_mode(self._minimal_mode)
+
+        if self._minimal_mode:
+            self.minimal_search_input.setFocus()
+            self.minimal_search_input.selectAll()
+            if self.list_widget.currentRow() < 0 and self.list_widget.count() > 0:
+                self.list_widget.setCurrentRow(0)

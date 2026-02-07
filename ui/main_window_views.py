@@ -70,7 +70,22 @@ class MainWindowViewsMixin:
         self.refresh_views()
 
     def _apply_clipboard_view_mode(self) -> None:
-        if not hasattr(self, "list_widget"):
+        if not hasattr(self, "list_widget") or self.list_widget is None:
+            return
+
+        if self._minimal_mode:
+            self.list_widget.setViewMode(QListView.ViewMode.ListMode)
+            self.list_widget.setUniformItemSizes(False)
+            self.list_widget.setFlow(self.list_widget.Flow.TopToBottom)
+            self.list_widget.setWrapping(False)
+            self.list_widget.set_auto_column_counts(None)
+            self.list_widget.set_column_count(1)
+            self.list_widget.set_layout_padding(12)
+            self.list_widget.setSpacing(4)
+            self.view_toggle_button.blockSignals(True)
+            self.view_toggle_button.setChecked(True)
+            self.view_toggle_button.blockSignals(False)
+            self.view_toggle_button.setText("堆栈")
             return
 
         if self._clipboard_view_mode == "list":
@@ -281,6 +296,19 @@ class MainWindowViewsMixin:
         self.refresh_views()
 
     def refresh_views(self):
+        if self._minimal_mode:
+            query = self.minimal_search_input.text().strip().lower()
+            if not query:
+                self.update_list(self.clipboard_manager.items)
+                return
+            filtered_clipboard = [
+                item
+                for item in self.clipboard_manager.items
+                if self._match_item_query(item, query)
+            ]
+            self.update_list(filtered_clipboard)
+            return
+
         query = self.search_input.text().strip().lower()
         if not query:
             self.update_list(

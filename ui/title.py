@@ -3,9 +3,7 @@ import logging
 
 from PyQt6.QtCore import Qt, QTimer, QUrl
 from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
-from PyQt6.QtWidgets import (
-    QWidget, QHBoxLayout, QPushButton, QLabel, QSlider
-)
+from PyQt6.QtWidgets import (QHBoxLayout, QLabel, QPushButton, QSlider, QWidget)
 
 from ui.styles import ADJUST_STYLE
 
@@ -66,6 +64,23 @@ class CustomTitleBar(QWidget):
         self.settings_button = QPushButton("⚙️")
         self.settings_button.setObjectName("settingsButton")
 
+        self.minimal_mode_button = QPushButton("Minimalist")
+        self.minimal_mode_button.setCheckable(True)
+        self.minimal_mode_button.setObjectName("minimalModeButton")
+        self.minimal_mode_button.setStyleSheet(
+            """
+            QPushButton {
+                color: white;
+                padding: 2px 8px;
+                border-radius: 6px;
+                background: rgba(255, 255, 255, 0.08);
+            }
+            QPushButton:checked {
+                background: rgba(255, 255, 255, 0.20);
+            }
+            """
+        )
+
         # 布局排列
         layout.addWidget(self.close_button)
         layout.addWidget(self.min_button)
@@ -100,6 +115,7 @@ class CustomTitleBar(QWidget):
 
         layout.addWidget(self.opacity_slider)
         layout.addWidget(self.opacity_value)
+        layout.addWidget(self.minimal_mode_button)
         layout.addWidget(self.settings_button)
         layout.addWidget(self.pin_button)
 
@@ -111,6 +127,7 @@ class CustomTitleBar(QWidget):
         self.max_button.clicked.connect(self.parent().toggle_maximize)  # 添加最大化按钮事件
         self.pin_button.clicked.connect(self.parent().toggle_window_top)
         self.settings_button.clicked.connect(self.parent().open_settings)
+        self.minimal_mode_button.clicked.connect(self.parent().toggle_minimal_mode)
 
         # 设置定时器更新时间戳
         self.timer = QTimer(self)
@@ -122,6 +139,18 @@ class CustomTitleBar(QWidget):
         self._public_ip_in_flight = False
         self._public_ip_request_id = 0
         self.network_manager = QNetworkAccessManager(self)
+
+    def set_minimal_mode(self, enabled: bool) -> None:
+        self.public_ip_label.setVisible(not enabled)
+        self.timestamp_label.setVisible(not enabled)
+        self.opacity_slider.setVisible(not enabled)
+        self.opacity_value.setVisible(not enabled)
+        self.settings_button.setVisible(not enabled)
+        self.pin_button.setVisible(not enabled)
+        self.minimal_mode_button.blockSignals(True)
+        self.minimal_mode_button.setChecked(enabled)
+        self.minimal_mode_button.blockSignals(False)
+        self.minimal_mode_button.setText("Regular" if enabled else "Minimalist")
 
     def update_timestamp(self):
         """更新时间戳显示"""
