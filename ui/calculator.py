@@ -1,4 +1,3 @@
-import base64
 import hashlib
 import logging
 import os
@@ -24,6 +23,7 @@ from PyQt6.QtWidgets import (
 
 from ui.editor import CodeEditor
 from ui.styles import CONVERSION_STYLE, INPUT_STYLE, SCROLL_STYLE, SMALL_BUTTON_STYLE
+from core.clipboard.image_payload import decode_image_payload_to_pixmap
 
 logger = logging.getLogger(__name__)
 
@@ -486,9 +486,9 @@ class CalculatorWidget(QWidget):
                 # 解码Base64图片并显示
                 try:
                     self.result_display.setReadOnly(False)
-                    image_data = base64.b64decode(content)
-                    pixmap = QPixmap()
-                    pixmap.loadFromData(image_data)
+                    pixmap = decode_image_payload_to_pixmap(content or "")
+                    if pixmap is None or pixmap.isNull():
+                        raise ValueError("Invalid image payload")
                     self.display_image(pixmap)
                     self.on_clipboard_change("")
                 except Exception:

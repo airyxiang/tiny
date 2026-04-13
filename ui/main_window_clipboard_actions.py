@@ -1,10 +1,9 @@
-import base64
 import logging
 import sys
 
 from PyQt6.QtCore import Qt, QMimeData, QTimer, QUrl
-from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import QApplication, QListWidgetItem, QMessageBox
+from core.clipboard.image_payload import decode_image_payload_to_pixmap
 from pynput.keyboard import Controller, Key
 
 from .main_window_views import _extract_local_paths
@@ -28,10 +27,15 @@ class MainWindowClipboardActionsMixin:
                     clipboard.setText(clipboard_item.content)
                 elif clipboard_item.content_type == "image":
                     try:
-                        img_data = base64.b64decode(clipboard_item.content)
-                        pixmap = QPixmap()
-                        pixmap.loadFromData(img_data)
-                        clipboard.setPixmap(pixmap)
+                        pixmap = decode_image_payload_to_pixmap(
+                            clipboard_item.content or ""
+                        )
+                        if pixmap is None or pixmap.isNull():
+                            logger.warning(
+                                "Clipboard image payload could not be decoded."
+                            )
+                        else:
+                            clipboard.setPixmap(pixmap)
                     except Exception:
                         logger.exception("Failed to copy image to clipboard")
                 elif clipboard_item.content_type in {"url", "file-promise"}:

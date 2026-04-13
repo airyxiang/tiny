@@ -9,6 +9,28 @@ logger = logging.getLogger(__name__)
 
 
 class MainWindowWindowingMixin:
+    def _apply_pending_clipboard_refresh(self) -> None:
+        if self.isHidden() or not self.isVisible() or self.isMinimized():
+            return
+
+        if not self._has_pending_clipboard_refresh:
+            return
+
+        self._has_pending_clipboard_refresh = False
+        pending_item = self._pending_clipboard_item
+        self._pending_clipboard_item = None
+
+        self.refresh_views()
+        if self._minimal_mode or pending_item is None:
+            return
+        try:
+            self.calculator.update_from_clipboard(
+                pending_item.content,
+                pending_item.content_type,
+            )
+        except Exception:
+            logger.exception("Failed to update calculator from pending clipboard item")
+
     def focus_search(self):
         if self._minimal_mode:
             if self.minimal_search_input is not None:
@@ -20,10 +42,12 @@ class MainWindowWindowingMixin:
 
     def showEvent(self, event):
         QMainWindow.showEvent(self, event)
+        self._apply_pending_clipboard_refresh()
         self.focus_search()
 
     def focusInEvent(self, event):
         QMainWindow.focusInEvent(self, event)
+        self._apply_pending_clipboard_refresh()
         self.focus_search()
 
     def hideToBackground(self):
@@ -37,6 +61,7 @@ class MainWindowWindowingMixin:
         )
         self.raise_()
         self.activateWindow()
+        self._apply_pending_clipboard_refresh()
         self.focus_search()
 
     def toggle_visibility(self):
@@ -99,16 +124,13 @@ class MainWindowWindowingMixin:
         self.background.setGeometry(0, 0, self.width(), self.height())
 
     def _on_clipboard_item_changed(self, item):
+        self._pending_clipboard_item = item
+        self._has_pending_clipboard_refresh = True
+
         if self.isHidden() or not self.isVisible() or self.isMinimized():
             return
 
-        self.refresh_views()
-        if self._minimal_mode:
-            return
-        try:
-            self.calculator.update_from_clipboard(item.content, item.content_type)
-        except Exception:
-            logger.exception("Failed to update calculator from clipboard item")
+        self._apply_pending_clipboard_refresh()
 
     def update_favorites(self, items=None):
         self.favorites_list.clear()

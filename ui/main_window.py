@@ -64,6 +64,9 @@ class ClipboardGUI(
     eventFilter = MainWindowKeyboardMixin.eventFilter
 
     focus_search = MainWindowWindowingMixin.focus_search
+    _apply_pending_clipboard_refresh = (
+        MainWindowWindowingMixin._apply_pending_clipboard_refresh
+    )
     showEvent = MainWindowWindowingMixin.showEvent
     focusInEvent = MainWindowWindowingMixin.focusInEvent
     hideToBackground = MainWindowWindowingMixin.hideToBackground
@@ -87,6 +90,8 @@ class ClipboardGUI(
         super().__init__()
         self.clipboard_manager = clipboard_manager
         self.clipboard_manager.content_changed.connect(self._on_clipboard_item_changed)
+        self._has_pending_clipboard_refresh = False
+        self._pending_clipboard_item = None
         self._clipboard_view_mode = "cards"
         self._saved_clipboard_view_mode = "cards"
         self._minimal_mode = False

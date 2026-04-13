@@ -1,11 +1,11 @@
 import logging
-import base64
 import os
 
 from PyQt6.QtCore import Qt, QSize, QFileInfo, QSignalBlocker, QUrl
 from PyQt6.QtGui import QBrush, QColor, QIcon, QPixmap
 from PyQt6.QtWidgets import QFileIconProvider, QListView, QListWidgetItem
 
+from core.clipboard.image_payload import decode_image_payload_to_pixmap
 from .list_widgets import ROLE_BADGE, ROLE_PINNED, ROLE_SUBTITLE, ROLE_VIEW_MODE
 
 logger = logging.getLogger(__name__)
@@ -213,10 +213,8 @@ class MainWindowViewsMixin:
             elif item.content_type == "image":
                 badge = "IMG"
                 try:
-                    img_data = base64.b64decode(item.content)
-                    pixmap = QPixmap()
-                    pixmap.loadFromData(img_data)
-                    if not pixmap.isNull():
+                    pixmap = decode_image_payload_to_pixmap(item.content or "")
+                    if pixmap is not None and not pixmap.isNull():
                         icon_pixmap = pixmap.scaled(
                             QSize(48, 48),
                             Qt.AspectRatioMode.KeepAspectRatio,

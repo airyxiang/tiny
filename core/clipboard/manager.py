@@ -5,9 +5,11 @@ import platform
 from datetime import datetime
 from typing import Optional
 
-from PyQt6.QtCore import QBuffer, QObject, QTimer, QUrl, pyqtSignal
+from PyQt6.QtCore import QObject, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QImage
 from PyQt6.QtWidgets import QApplication, QMessageBox
 
+from core.clipboard.image_payload import encode_raw_rgba_image_payload
 from core.database import ClipboardItem, DB
 
 logger = logging.getLogger(__name__)
@@ -29,6 +31,18 @@ class ClipboardManager(QObject):
         self._clipboard_poll_timer: Optional[QTimer] = None
         # Give macOS pasteboard a bit more time to settle before reading.
         self._clipboard_read_delay_ms = 120 if platform.system() == "Darwin" else 60
+        self._image_retry_attempts = 0
+        self._image_retry_max_attempts = 4
+        self._image_retry_delay_ms = 180 if platform.system() == "Darwin" else 80
+        self._image_mime_preference = (
+            "image/png",
+            "image/tiff",
+            "image/jpeg",
+            "image/jpg",
+            "image/bmp",
+            "image/gif",
+            "image/webp",
+        )
 
         # 检查 macOS 权限
         if platform.system() == 'Darwin':
@@ -51,6 +65,13 @@ class ClipboardManager(QObject):
         logger.debug("Scheduling clipboard refresh")
         QTimer.singleShot(self._clipboard_read_delay_ms, self._on_clipboard_change)
 
+    @staticmethod
+    def _is_application_active() -> bool:
+        app = QApplication.instance()
+        if app is None:
+            return True
+        return app.applicationState() == Qt.ApplicationState.ApplicationActive
+
     def _start_clipboard_polling(self) -> None:
         self._clipboard_last_signature = self._build_clipboard_signature()
         timer = QTimer(self)
@@ -61,7 +82,7 @@ class ClipboardManager(QObject):
 
     def _build_clipboard_signature(self) -> Optional[str]:
         try:
-            if self.clipboard.ownsClipboard():
+            if self.clipboard.ownsClipboard() and self._is_application_active():
                 return None
         except Exception:
             pass
@@ -80,6 +101,10 @@ class ClipboardManager(QObject):
 
         try:
             if mime_data.hasImage():
+                image_bytes = self._extract_image_bytes_from_mime_data(mime_data)
+                if image_bytes:
+                    digest = hashlib.sha256(image_bytes[:8192]).hexdigest()
+                    return f"image:{digest}:{len(image_bytes)}"
                 return "image"
 
             if mime_data.hasUrls():
@@ -111,7 +136,43 @@ class ClipboardManager(QObject):
         logger.debug("Clipboard signature changed; scheduling refresh")
         self._schedule_clipboard_change()
 
-    def _encode_clipboard_image_as_png(self) -> Optional[str]:
+    def _extract_image_bytes_from_mime_data(self, mime_data) -> Optional[bytes]:
+        try:
+            formats = [str(fmt) for fmt in mime_data.formats()]
+        except Exception:
+            logger.exception("Failed to read image MIME formats")
+            return None
+
+        for image_format in self._image_mime_preference:
+            if image_format not in formats:
+                continue
+            try:
+                raw = bytes(mime_data.data(image_format))
+            except Exception:
+                logger.exception(f"Failed to read clipboard MIME data: {image_format}")
+                continue
+            if raw:
+                return raw
+
+        for image_format in formats:
+            normalized_format = image_format.lower()
+            is_known_image_format = normalized_format.startswith("image/") or any(
+                token in normalized_format
+                for token in ("tiff", "png", "jpeg", "jpg", "bmp", "gif", "webp")
+            )
+            if not is_known_image_format:
+                continue
+            try:
+                raw = bytes(mime_data.data(image_format))
+            except Exception:
+                logger.exception(f"Failed to read clipboard MIME data: {image_format}")
+                continue
+            if raw:
+                return raw
+
+        return None
+
+    def _encode_clipboard_image_from_qimage(self) -> Optional[str]:
         try:
             image = self.clipboard.image()
         except Exception:
@@ -120,21 +181,28 @@ class ClipboardManager(QObject):
 
         if image is None or image.isNull():
             return None
-
-        buffer = QBuffer()
-        if not buffer.open(QBuffer.OpenModeFlag.WriteOnly):
+        if not isinstance(image, QImage):
             return None
 
-        try:
-            if not image.save(buffer, "PNG"):
-                return None
-            raw = bytes(buffer.data())
-        finally:
-            buffer.close()
+        return encode_raw_rgba_image_payload(image)
 
+    def _encode_clipboard_image_from_mime_data(self, mime_data) -> Optional[str]:
+        raw = self._extract_image_bytes_from_mime_data(mime_data)
         if not raw:
             return None
         return base64.b64encode(raw).decode("ascii")
+
+    def _schedule_image_retry(self) -> bool:
+        if self._image_retry_attempts >= self._image_retry_max_attempts:
+            return False
+
+        self._image_retry_attempts += 1
+        logger.info(
+            f"Clipboard image payload unavailable, scheduling retry {self._image_retry_attempts}/"
+            f"{self._image_retry_max_attempts}."
+        )
+        QTimer.singleShot(self._image_retry_delay_ms, self._schedule_clipboard_change)
+        return True
 
     def _on_clipboard_change(self) -> None:
         self._clipboard_change_scheduled = False
@@ -142,7 +210,7 @@ class ClipboardManager(QObject):
 
         try:
             try:
-                if self.clipboard.ownsClipboard():
+                if self.clipboard.ownsClipboard() and self._is_application_active():
                     return
             except Exception:
                 pass
@@ -180,14 +248,28 @@ class ClipboardManager(QObject):
                             )
 
                 if item is None and mime_data.hasImage():
-                    encoded = self._encode_clipboard_image_as_png()
+                    encoded = self._encode_clipboard_image_from_mime_data(mime_data)
+                    if not encoded:
+                        encoded = self._encode_clipboard_image_from_qimage()
                     if encoded:
+                        self._image_retry_attempts = 0
                         item = ClipboardItem(content=encoded, content_type="image")
+                    else:
+                        if self._schedule_image_retry():
+                            return
+                        self._image_retry_attempts = 0
+                        logger.warning(
+                            "Clipboard image skipped because no safe image MIME payload was available."
+                        )
+                        return
 
                 if item is None and mime_data.hasText():
+                    self._image_retry_attempts = 0
                     content = mime_data.text()
                     if content and content.strip():
                         item = ClipboardItem(content=content, content_type="text")
+                elif item is not None:
+                    self._image_retry_attempts = 0
             except Exception:
                 logger.exception("Failed to process clipboard content")
                 return
