@@ -3,15 +3,21 @@
 SOURCE_BUCKET="staging-usdd-v2"
 LOCAL_DIR="$(pwd)"
 S3_FILE_PATH="s3://$SOURCE_BUCKET/"
-LOCAL_FILE_PATH="$LOCAL_DIR/"
 
 echo "Downloading from $SOURCE_BUCKET..."
 echo
 
-objects=$(aws s3 ls "$S3_FILE_PATH" --recursive | awk '{print $1" "$2" "$4}')
+if ! objects=$(aws s3 ls "$S3_FILE_PATH" --recursive 2>/dev/null | awk '{print $1" "$2" "$4}'); then
+    echo "✗ Failed to list objects from $SOURCE_BUCKET"
+    exit 1
+fi
 
-total_files=$(echo "$objects" | wc -l)
-current_file=0
+if [ -z "$objects" ]; then
+    echo "✓ Download completed successfully"
+    exit 0
+fi
+
+download_failed=0
 
 while IFS= read -r line; do
     [ -z "$line" ] && continue
@@ -20,11 +26,8 @@ while IFS= read -r line; do
     time=$(echo "$line" | cut -d' ' -f2)
     obj=$(echo "$line" | cut -d' ' -f3)
     
-    ((current_file++))
-    aws s3 cp "s3://$SOURCE_BUCKET/$obj" "$LOCAL_DIR/$obj" > /dev/null 2>&1
-    
-    if [ $? -eq 0 ]; then
-        tag_info=$(aws s3api get-object-tagging --bucket "$SOURCE_BUCKET" --key "$obj")
+    if aws s3 cp "s3://$SOURCE_BUCKET/$obj" "$LOCAL_DIR/$obj" > /dev/null 2>&1; then
+        tag_info=$(aws s3api get-object-tagging --bucket "$SOURCE_BUCKET" --key "$obj" 2>/dev/null)
         message=$(echo "$tag_info" | grep -o '"Value": "[^"]*"' | cut -d'"' -f4)
         
         if [ ! -z "$message" ]; then
@@ -34,12 +37,13 @@ while IFS= read -r line; do
         fi
     else
         printf "failed to download: %s\n" "$obj"
+        download_failed=1
     fi
 done <<< "$objects"
 
-if [ $? -eq 0 ]; then
-    echo "✓ Download completed successfully"
-else
+if [ "$download_failed" -ne 0 ]; then
     echo "✗ Download failed"
     exit 1
 fi
+
+echo "✓ Download completed successfully"

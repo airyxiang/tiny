@@ -1,11 +1,14 @@
 import logging
 
 from PyQt6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
     QDialog,
     QDialogButtonBox,
     QFormLayout,
     QLineEdit,
     QMessageBox,
+    QPlainTextEdit,
     QSpinBox,
 )
 
@@ -46,6 +49,39 @@ class MainWindowSettingsMixin:
         layout.addRow("唤起快捷键:", hotkey_input)
         layout.addRow("最大记录数:", max_items_input)
 
+        sensitive_keywords_input = QPlainTextEdit()
+        sensitive_keywords_input.setPlaceholderText("每行一个关键词（不区分大小写）")
+        sensitive_keywords_input.setFixedHeight(96)
+        sensitive_keywords_input.setPlainText(
+            "\n".join(self.clipboard_manager.sensitive_keywords)
+        )
+
+        sensitive_panel_hidden_input = QCheckBox("命中后从候选区隐藏")
+        sensitive_panel_hidden_input.setChecked(
+            self.clipboard_manager.sensitive_panel_hidden
+        )
+
+        sensitive_indicator_enabled_input = QCheckBox("命中后显示悬浮提醒")
+        sensitive_indicator_enabled_input.setChecked(
+            self.clipboard_manager.sensitive_indicator_enabled
+        )
+
+        sensitive_corner_input = QComboBox()
+        sensitive_corner_input.addItem("右下", "bottom-right")
+        sensitive_corner_input.addItem("右上", "top-right")
+        sensitive_corner_input.addItem("左下", "bottom-left")
+        sensitive_corner_input.addItem("左上", "top-left")
+        current_corner = self.clipboard_manager.sensitive_indicator_corner
+        for i in range(sensitive_corner_input.count()):
+            if sensitive_corner_input.itemData(i) == current_corner:
+                sensitive_corner_input.setCurrentIndex(i)
+                break
+
+        layout.addRow("敏感词:", sensitive_keywords_input)
+        layout.addRow("", sensitive_panel_hidden_input)
+        layout.addRow("", sensitive_indicator_enabled_input)
+        layout.addRow("悬浮位置:", sensitive_corner_input)
+
         button_box = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok
             | QDialogButtonBox.StandardButton.Cancel
@@ -69,6 +105,30 @@ class MainWindowSettingsMixin:
         new_hotkey = hotkey_input.text().strip()
         new_max_items = max_items_input.value()
 
+        new_keywords = [
+            line.strip()
+            for line in sensitive_keywords_input.toPlainText().splitlines()
+            if line.strip()
+        ]
+        new_panel_hidden = sensitive_panel_hidden_input.isChecked()
+        new_indicator_enabled = sensitive_indicator_enabled_input.isChecked()
+        new_corner = sensitive_corner_input.currentData() or "bottom-right"
+
+        sensitive_changed = (
+            new_keywords != self.clipboard_manager.sensitive_keywords
+            or new_panel_hidden != self.clipboard_manager.sensitive_panel_hidden
+            or new_indicator_enabled != self.clipboard_manager.sensitive_indicator_enabled
+            or new_corner != self.clipboard_manager.sensitive_indicator_corner
+        )
+        if sensitive_changed:
+            self.clipboard_manager.save_sensitive_settings(
+                keywords=new_keywords,
+                panel_hidden=new_panel_hidden,
+                indicator_enabled=new_indicator_enabled,
+                indicator_corner=new_corner,
+            )
+            self.refresh_views()
+
         max_items_saved = False
         if stored_max_items is None or new_max_items != int(stored_max_items):
             self.clipboard_manager.set_max_items(new_max_items)
@@ -88,7 +148,7 @@ class MainWindowSettingsMixin:
             else:
                 hotkey_failed = True
 
-        if not max_items_saved and not hotkey_saved:
+        if not max_items_saved and not hotkey_saved and not sensitive_changed:
             return
 
         if hotkey_failed:

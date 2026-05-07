@@ -24,6 +24,7 @@ from PyQt6.QtWidgets import (
 from ui.editor import CodeEditor
 from ui.styles import CONVERSION_STYLE, INPUT_STYLE, SCROLL_STYLE, SMALL_BUTTON_STYLE
 from core.clipboard.image_payload import decode_image_payload_to_pixmap
+from core.json_pretty import pretty_json_tolerant
 
 logger = logging.getLogger(__name__)
 
@@ -404,8 +405,15 @@ class CalculatorWidget(QWidget):
         clear_button = create_button("edit-delete")
         clear_button.clicked.connect(lambda: self.result_display.clear())
 
+        json_button = create_button("text-x-generic")
+        json_button.setText("{}")
+        json_button.setIcon(QIcon())
+        json_button.setToolTip("JSON 美化（容错）")
+        json_button.clicked.connect(self.pretty_json_in_place)
+
         # 添加按钮到按钮容器
         button_layout.addWidget(wrap_button)
+        button_layout.addWidget(json_button)
         button_layout.addWidget(copy_button)
         button_layout.addWidget(clear_button)
 
@@ -751,3 +759,25 @@ class CalculatorWidget(QWidget):
         if text:
             clipboard = QApplication.clipboard()
             clipboard.setText(text)
+
+    def pretty_json_in_place(self):
+        text = self.result_display.toPlainText()
+        if not text or not text.strip():
+            return
+
+        result = pretty_json_tolerant(text)
+
+        if result.parsed_segments == 0:
+            from ui.toast import ToastNotification
+            ToastNotification("未找到可解析的 JSON 片段", self, 1800).show_toast()
+            return
+
+        self.result_display.setPlainText(result.text)
+
+        if not result.fully_parsed:
+            from ui.toast import ToastNotification
+            msg = (
+                f"已美化 {result.parsed_segments} 段，"
+                f"{result.failed_segments} 段未能解析（保留原样）"
+            )
+            ToastNotification(msg, self, 2200).show_toast()

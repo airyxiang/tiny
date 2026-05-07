@@ -148,6 +148,7 @@ class MainWindowLayoutMixin:
         )
         self.list_widget.itemDoubleClicked.connect(self.copy_from_clipboard_items)
         self.list_widget.itemClicked.connect(self._on_clipboard_item_clicked)
+        self.list_widget.compareRequested.connect(self._on_compare_requested)
         self.list_widget.installEventFilter(self)
         self.view_toggle_button.blockSignals(True)
         self.view_toggle_button.setChecked(self._clipboard_view_mode == "list")

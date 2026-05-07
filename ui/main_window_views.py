@@ -79,6 +79,7 @@ class MainWindowViewsMixin:
             self.list_widget.setFlow(self.list_widget.Flow.TopToBottom)
             self.list_widget.setWrapping(False)
             self.list_widget.set_auto_column_counts(None)
+            self.list_widget.set_max_item_width(None)
             self.list_widget.set_column_count(1)
             self.list_widget.set_layout_padding(12)
             self.list_widget.setSpacing(4)
@@ -94,6 +95,7 @@ class MainWindowViewsMixin:
             self.list_widget.setFlow(self.list_widget.Flow.TopToBottom)
             self.list_widget.setWrapping(False)
             self.list_widget.set_auto_column_counts(None)
+            self.list_widget.set_max_item_width(None)
             self.list_widget.set_column_count(1)
             self.list_widget.set_layout_padding(14)
             self.list_widget.setSpacing(6)
@@ -107,6 +109,7 @@ class MainWindowViewsMixin:
             self.list_widget.setFlow(self.list_widget.Flow.LeftToRight)
             self.list_widget.setWrapping(True)
             self.list_widget.set_auto_column_counts(None)
+            self.list_widget.set_max_item_width(220)
             self.list_widget.set_column_count(3)
             self.list_widget.set_layout_padding(24)
             self.list_widget.setSpacing(10)
@@ -192,6 +195,11 @@ class MainWindowViewsMixin:
     def update_list(self, items=None):
         self.list_widget.clear()
         clipboard_items = items if items is not None else self.clipboard_manager.items
+        clipboard_items = [
+            item
+            for item in clipboard_items
+            if not self.clipboard_manager.is_panel_hidden(item)
+        ]
         icon_provider = QFileIconProvider()
         preview_max_chars = 300 if self._clipboard_view_mode == "cards" else 900
         preview_max_lines = 4 if self._clipboard_view_mode == "cards" else 3
@@ -284,7 +292,7 @@ class MainWindowViewsMixin:
             list_item.setData(ROLE_BADGE, badge)
             list_item.setData(ROLE_PINNED, 1 if item.pinned else 0)
             list_item.setData(ROLE_VIEW_MODE, self._clipboard_view_mode)
-            base_width = 320 if self._clipboard_view_mode == "list" else 260
+            base_width = 320 if self._clipboard_view_mode == "list" else 220
             list_item.setSizeHint(QSize(base_width, 96))
 
             list_item.setData(Qt.ItemDataRole.UserRole, item.id)

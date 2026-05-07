@@ -1,5 +1,6 @@
 import base64
 import hashlib
+import json as _json
 import logging
 import platform
 from datetime import datetime
@@ -17,6 +18,12 @@ logger = logging.getLogger(__name__)
 
 class ClipboardManager(QObject):
     content_changed = pyqtSignal(object)
+    sensitive_state_changed = pyqtSignal(bool, str)
+
+    _SENSITIVE_TEXT_TYPES = frozenset({"text", "url", "file-promise"})
+    _SENSITIVE_CORNERS = frozenset(
+        {"top-left", "top-right", "bottom-left", "bottom-right"}
+    )
 
     def __init__(self, max_items=100):
         super().__init__()
@@ -24,6 +31,12 @@ class ClipboardManager(QObject):
         self.items = []
         self.favorite_items = []
         self.db = DB()
+        self._sensitive_patterns: list[str] = []
+        self._sensitive_panel_hidden: bool = True
+        self._sensitive_indicator_enabled: bool = True
+        self._sensitive_indicator_corner: str = "bottom-right"
+        self._last_sensitive_active: Optional[bool] = None
+        self._load_sensitive_settings()
         self._clipboard_change_scheduled = False
         self._clipboard_change_in_progress = False
         self._clipboard_change_needs_rerun = False
@@ -308,6 +321,113 @@ class ClipboardManager(QObject):
             if self._clipboard_change_needs_rerun:
                 self._clipboard_change_needs_rerun = False
                 self._schedule_clipboard_change()
+            self._reevaluate_sensitive_state()
+
+    def _load_sensitive_settings(self) -> None:
+        raw = self.db.get_setting("sensitive_keywords") or "[]"
+        try:
+            data = _json.loads(raw)
+            self._sensitive_patterns = [
+                s.strip() for s in data if isinstance(s, str) and s.strip()
+            ]
+        except Exception:
+            logger.warning("Failed to parse sensitive_keywords; resetting to empty")
+            self._sensitive_patterns = []
+
+        val = self.db.get_setting("sensitive_panel_hidden")
+        self._sensitive_panel_hidden = (val != "0") if val is not None else True
+
+        val = self.db.get_setting("sensitive_indicator_enabled")
+        self._sensitive_indicator_enabled = (val != "0") if val is not None else True
+
+        val = self.db.get_setting("sensitive_indicator_corner")
+        self._sensitive_indicator_corner = (
+            val if val in self._SENSITIVE_CORNERS else "bottom-right"
+        )
+
+    def reload_sensitive_settings(self) -> None:
+        self._load_sensitive_settings()
+        self._last_sensitive_active = None
+        self._reevaluate_sensitive_state()
+
+    def save_sensitive_settings(
+        self,
+        keywords: list[str],
+        panel_hidden: bool,
+        indicator_enabled: bool,
+        indicator_corner: str,
+    ) -> None:
+        cleaned = [s.strip() for s in keywords if isinstance(s, str) and s.strip()]
+        self.db.set_setting("sensitive_keywords", _json.dumps(cleaned, ensure_ascii=False))
+        self.db.set_setting("sensitive_panel_hidden", "1" if panel_hidden else "0")
+        self.db.set_setting(
+            "sensitive_indicator_enabled", "1" if indicator_enabled else "0"
+        )
+        corner = (
+            indicator_corner
+            if indicator_corner in self._SENSITIVE_CORNERS
+            else "bottom-right"
+        )
+        self.db.set_setting("sensitive_indicator_corner", corner)
+        self.reload_sensitive_settings()
+
+    @property
+    def sensitive_keywords(self) -> list[str]:
+        return list(self._sensitive_patterns)
+
+    @property
+    def sensitive_panel_hidden(self) -> bool:
+        return self._sensitive_panel_hidden
+
+    @property
+    def sensitive_indicator_enabled(self) -> bool:
+        return self._sensitive_indicator_enabled
+
+    @property
+    def sensitive_indicator_corner(self) -> str:
+        return self._sensitive_indicator_corner
+
+    def _is_sensitive(self, text: Optional[str]) -> bool:
+        if not text or not self._sensitive_patterns:
+            return False
+        lo = text.lower()
+        for pat in self._sensitive_patterns:
+            if pat.lower() in lo:
+                return True
+        return False
+
+    def is_panel_hidden(self, item) -> bool:
+        if not self._sensitive_panel_hidden:
+            return False
+        if item.content_type not in self._SENSITIVE_TEXT_TYPES:
+            return False
+        return self._is_sensitive(item.content or "")
+
+    def _read_current_clipboard_text(self) -> str:
+        try:
+            md = self.clipboard.mimeData()
+        except Exception:
+            return ""
+        if md is None:
+            return ""
+        if md.hasText():
+            return md.text() or ""
+        if md.hasUrls():
+            parts = []
+            for u in md.urls():
+                if not u.isValid():
+                    continue
+                parts.append(u.toLocalFile() if u.isLocalFile() else u.toString())
+            return "\n".join(parts)
+        return ""
+
+    def _reevaluate_sensitive_state(self) -> None:
+        text = self._read_current_clipboard_text()
+        active = self._is_sensitive(text)
+        if active == self._last_sensitive_active:
+            return
+        self._last_sensitive_active = active
+        self.sensitive_state_changed.emit(active, text if active else "")
 
     def _load_from_db(self):
         """从数据库加载所有剪贴板内容"""

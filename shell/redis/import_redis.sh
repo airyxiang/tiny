@@ -2,6 +2,7 @@
 # Redis明文导入工具
 # 导入格式: key|ttl|value
 set -e
+set -o pipefail
 
 usage() {
     echo "Redis明文导入工具"
@@ -47,6 +48,24 @@ done
 REDIS_CLI="redis-cli -h $HOST -p $PORT -n $DB"
 [[ -n "$AUTH" ]] && REDIS_CLI="$REDIS_CLI -a $AUTH"
 
+decode_base64_to_text() {
+    python3 -c '
+import base64
+import sys
+
+sys.stdout.write(base64.b64decode(sys.stdin.read()).decode())
+'
+}
+
+decode_base64_to_stdout() {
+    python3 -c '
+import base64
+import sys
+
+sys.stdout.buffer.write(base64.b64decode(sys.stdin.read()))
+'
+}
+
 # 测试Redis连接
 check_redis_connection() {
     if ! $REDIS_CLI ping 2>/dev/null | grep -q "PONG"; then
@@ -59,6 +78,31 @@ echo "🔌 测试Redis连接 (DB=$DB)..."
 check_redis_connection
 echo "✅ 连接测试成功"
 
+set_key() {
+    local key="$1"
+    local ttl="$2"
+
+    if [ "$ttl" -lt 0 ]; then
+        ttl=0
+    fi
+
+    $REPLACE && $REDIS_CLI DEL "$key" >/dev/null 2>&1
+
+    if [ "$3" = "b64" ]; then
+        printf '%s' "$4" | decode_base64_to_stdout | $REDIS_CLI -x SET "$key" >/dev/null 2>&1
+    else
+        printf '%s' "$4" | $REDIS_CLI -x SET "$key" >/dev/null 2>&1
+    fi
+
+    if [ $? -ne 0 ]; then
+        return 1
+    fi
+
+    if [ "$ttl" -gt 0 ]; then
+        $REDIS_CLI EXPIRE "$key" "$ttl" >/dev/null 2>&1
+    fi
+}
+
 # 导入函数
 import_keys() {
     local total=0 success=0 skipped=0 errors=0
@@ -66,24 +110,46 @@ import_keys() {
 
     echo "🚀 开始从 $FILE 导入Keys到 DB $DB ..."
 
-    while IFS="|" read -r key ttl value; do
+    while IFS= read -r line || [ -n "$line" ]; do
         total=$((total + 1))
 
         # 跳过空行
-        [[ -z "$key" || -z "$ttl" ]] && { skipped=$((skipped + 1)); continue; }
+        [[ -z "$line" ]] && { skipped=$((skipped + 1)); continue; }
 
-        # TTL 处理
-        [[ "$ttl" -lt 0 ]] && ttl=0
+        if [[ "$line" == B64\|* ]]; then
+            IFS='|' read -r format ttl key_b64 value_b64 <<< "$line"
 
-        # 覆盖模式
-        $REPLACE && $REDIS_CLI DEL "$key" >/dev/null 2>&1
+            if [[ -z "$ttl" || -z "$key_b64" ]]; then
+                skipped=$((skipped + 1))
+                continue
+            fi
 
-        if $REDIS_CLI SET "$key" "$value" >/dev/null 2>&1; then
-            [[ "$ttl" -gt 0 ]] && $REDIS_CLI EXPIRE "$key" "$ttl" >/dev/null 2>&1
-            success=$((success + 1))
+            if ! key=$(printf '%s' "$key_b64" | decode_base64_to_text); then
+                echo "❌ 解码失败: $line"
+                errors=$((errors + 1))
+                continue
+            fi
+
+            if set_key "$key" "$ttl" "b64" "$value_b64"; then
+                success=$((success + 1))
+            else
+                echo "❌ 导入失败: $key"
+                errors=$((errors + 1))
+            fi
         else
-            echo "❌ 导入失败: $key"
-            errors=$((errors + 1))
+            IFS='|' read -r key ttl value <<< "$line"
+
+            if [[ -z "$key" || -z "$ttl" ]]; then
+                skipped=$((skipped + 1))
+                continue
+            fi
+
+            if set_key "$key" "$ttl" "plain" "$value"; then
+                success=$((success + 1))
+            else
+                echo "❌ 导入失败: $key"
+                errors=$((errors + 1))
+            fi
         fi
 
         # 进度显示

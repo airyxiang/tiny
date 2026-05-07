@@ -90,6 +90,11 @@ class ClipboardGUI(
         super().__init__()
         self.clipboard_manager = clipboard_manager
         self.clipboard_manager.content_changed.connect(self._on_clipboard_item_changed)
+        self.clipboard_manager.sensitive_state_changed.connect(
+            self._on_sensitive_state_changed
+        )
+        from .sensitive_indicator import SensitiveIndicator
+        self.sensitive_indicator = SensitiveIndicator()
         self._has_pending_clipboard_refresh = False
         self._pending_clipboard_item = None
         self._clipboard_view_mode = "cards"
@@ -124,3 +129,36 @@ class ClipboardGUI(
 
         self.shortcut_search = QShortcut(QKeySequence("Ctrl+F"), self)
         self.shortcut_search.activated.connect(self.focus_search)
+
+    def _on_sensitive_state_changed(self, active: bool, _snapshot: str) -> None:
+        if active and self.clipboard_manager.sensitive_indicator_enabled:
+            self.sensitive_indicator.show_at_corner(
+                self.clipboard_manager.sensitive_indicator_corner
+            )
+        else:
+            self.sensitive_indicator.hide()
+        self.refresh_views()
+
+    def _on_compare_requested(self, left_id: int, right_id: int) -> None:
+        from .diff_dialog import DiffDialog
+        from ui.toast import ToastNotification
+
+        left = self._find_item_by_id(left_id)
+        right = self._find_item_by_id(right_id)
+        if left is None or right is None:
+            return
+        comparable = {"text", "url", "file-promise"}
+        if left.content_type not in comparable or right.content_type not in comparable:
+            ToastNotification("仅支持文本类条目对比", self, 1800).show_toast()
+            return
+        DiffDialog(
+            left_text=left.content or "",
+            right_text=right.content or "",
+            parent=self,
+        ).exec()
+
+    def _find_item_by_id(self, item_id: int):
+        for item in self.clipboard_manager.items:
+            if item.id == item_id:
+                return item
+        return None
