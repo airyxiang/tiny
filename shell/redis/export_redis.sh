@@ -1,5 +1,6 @@
 #!/bin/bash
 set -e
+set -o pipefail
 
 usage() {
     echo "Redis明文导出工具"
@@ -38,6 +39,22 @@ done
 REDIS_CLI="redis-cli -h $HOST -p $PORT -n $DB"
 [[ -n "$AUTH" ]] && REDIS_CLI="$REDIS_CLI -a $AUTH"
 
+encode_base64() {
+    python3 -c 'import base64, sys; sys.stdout.write(base64.b64encode(sys.stdin.buffer.read()).decode())'
+}
+
+encode_redis_value() {
+    python3 -c '
+import base64
+import sys
+
+data = sys.stdin.buffer.read()
+if data.endswith(b"\n"):
+    data = data[:-1]
+sys.stdout.write(base64.b64encode(data).decode())
+'
+}
+
 check_redis_connection() {
     if ! $REDIS_CLI ping 2>/dev/null | grep -q "PONG"; then
         echo "错误: 无法连接到Redis DB $DB"
@@ -50,41 +67,36 @@ check_redis_connection
 echo "✅ 连接测试成功"
 
 export_keys() {
-    local cursor=0 total=0 start_time=$(date +%s)
+    local total=0 exported=0 skipped=0 start_time=$(date +%s)
     echo "🚀 开始导出匹配模式 '$PATTERN' 的 Keys（DB=$DB）到 $FILE ..."
     > "$FILE"
 
-    while true; do
-        local scan_result=$($REDIS_CLI SCAN $cursor MATCH "$PATTERN" COUNT 100 2>/dev/null)
-        cursor=$(echo "$scan_result" | head -n 1)
-        local keys=$(echo "$scan_result" | tail -n +2)
+    while IFS= read -r key || [ -n "$key" ]; do
+        [ -z "$key" ] && continue
 
-        [[ -z "$keys" && "$cursor" -eq 0 ]] && { echo "✅ 未找到匹配的Keys"; break; }
-        [[ -z "$keys" ]] && continue
+        total=$((total + 1))
+        key_type=$($REDIS_CLI --raw TYPE "$key" 2>/dev/null)
 
-        local current_batch=$(echo "$keys" | wc -w)
-        total=$((total + current_batch))
-        echo "🔍 发现批次 [$((total - current_batch + 1))-$total] Keys, 导出中..."
+        if [[ "$key_type" != "string" ]]; then
+            skipped=$((skipped + 1))
+            echo "⚠️ 跳过非字符串Key: $key (类型: $key_type)"
+            continue
+        fi
 
-        for key in $keys; do
-            local key_type=$($REDIS_CLI TYPE "$key" 2>/dev/null)
-            if [[ "$key_type" == "string" ]]; then
-                local ttl=$($REDIS_CLI TTL "$key" 2>/dev/null)
-                local value=$($REDIS_CLI GET "$key" 2>/dev/null)
-                [[ -n "$value" ]] && echo "${key}|${ttl}|${value}" >> "$FILE"
-            else
-                echo "⚠️ 跳过非字符串Key: $key (类型: $key_type)"
-            fi
-        done
+        ttl=$($REDIS_CLI --raw TTL "$key" 2>/dev/null)
+        key_b64=$(printf '%s' "$key" | encode_base64)
+        value_b64=$($REDIS_CLI --raw GET "$key" 2>/dev/null | encode_redis_value)
+        printf 'B64|%s|%s|%s\n' "$ttl" "$key_b64" "$value_b64" >> "$FILE"
+        exported=$((exported + 1))
 
-        [[ "$cursor" -eq 0 ]] && break
-    done
+        if [ $((total % 100)) -eq 0 ]; then
+            echo "📦 已扫描 $total 个 Keys, 已导出: $exported, 已跳过: $skipped"
+        fi
+    done < <($REDIS_CLI --raw --scan --pattern "$PATTERN" 2>/dev/null)
 
     local elapsed=$(($(date +%s) - start_time))
-    echo -e "\n🎉 导出完成! 总计导出 $total Keys, 耗时 ${elapsed} 秒"
+    echo -e "\n🎉 导出完成! 已扫描 $total 个 Keys, 成功导出 $exported 个, 跳过 $skipped 个, 耗时 ${elapsed} 秒"
     echo "💾 数据文件: $FILE"
-    echo "格式示例:"
-    head -n 3 "$FILE" | while read line; do echo "  $line"; done
 }
 
 export_keys

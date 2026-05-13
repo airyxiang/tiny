@@ -8,5 +8,4 @@ if [ ! -d "$APP_PATH" ]; then
     exit 1
 fi
 
-sudo /usr/bin/open "$APP_PATH" --args -sudo
-
+/usr/bin/open "$APP_PATH"

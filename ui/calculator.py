@@ -1,4 +1,3 @@
-import base64
 import hashlib
 import logging
 import os
@@ -24,6 +23,8 @@ from PyQt6.QtWidgets import (
 
 from ui.editor import CodeEditor
 from ui.styles import CONVERSION_STYLE, INPUT_STYLE, SCROLL_STYLE, SMALL_BUTTON_STYLE
+from core.clipboard.image_payload import decode_image_payload_to_pixmap
+from core.json_pretty import pretty_json_tolerant
 
 logger = logging.getLogger(__name__)
 
@@ -352,7 +353,7 @@ class CalculatorWidget(QWidget):
         # 在 CalculatorWidget 的 init_ui 方法中
         self.result_display = CodeEditor()
         self.result_display.setReadOnly(False)
-        self.result_display.setMinimumHeight(200)
+        self.result_display.setMinimumHeight(240)
         # self.result_display.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
 
         # 创建一个容器来包装文本框和按钮
@@ -404,8 +405,15 @@ class CalculatorWidget(QWidget):
         clear_button = create_button("edit-delete")
         clear_button.clicked.connect(lambda: self.result_display.clear())
 
+        json_button = create_button("text-x-generic")
+        json_button.setText("{}")
+        json_button.setIcon(QIcon())
+        json_button.setToolTip("JSON 美化（容错）")
+        json_button.clicked.connect(self.pretty_json_in_place)
+
         # 添加按钮到按钮容器
         button_layout.addWidget(wrap_button)
+        button_layout.addWidget(json_button)
         button_layout.addWidget(copy_button)
         button_layout.addWidget(clear_button)
 
@@ -452,6 +460,9 @@ class CalculatorWidget(QWidget):
         date_layout.addWidget(utc_container)
 
         calc_layout.addWidget(date_container, 5, 0, 1, 4)
+        for row in range(5):
+            calc_layout.setRowStretch(row, 1)
+        calc_layout.setRowStretch(5, 0)
 
         # 设置左右区域的比例（1:1）
         main_layout.addWidget(conversion_scroll)
@@ -483,9 +494,9 @@ class CalculatorWidget(QWidget):
                 # 解码Base64图片并显示
                 try:
                     self.result_display.setReadOnly(False)
-                    image_data = base64.b64decode(content)
-                    pixmap = QPixmap()
-                    pixmap.loadFromData(image_data)
+                    pixmap = decode_image_payload_to_pixmap(content or "")
+                    if pixmap is None or pixmap.isNull():
+                        raise ValueError("Invalid image payload")
                     self.display_image(pixmap)
                     self.on_clipboard_change("")
                 except Exception:
@@ -748,3 +759,25 @@ class CalculatorWidget(QWidget):
         if text:
             clipboard = QApplication.clipboard()
             clipboard.setText(text)
+
+    def pretty_json_in_place(self):
+        text = self.result_display.toPlainText()
+        if not text or not text.strip():
+            return
+
+        result = pretty_json_tolerant(text)
+
+        if result.parsed_segments == 0:
+            from ui.toast import ToastNotification
+            ToastNotification("未找到可解析的 JSON 片段", self, 1800).show_toast()
+            return
+
+        self.result_display.setPlainText(result.text)
+
+        if not result.fully_parsed:
+            from ui.toast import ToastNotification
+            msg = (
+                f"已美化 {result.parsed_segments} 段，"
+                f"{result.failed_segments} 段未能解析（保留原样）"
+            )
+            ToastNotification(msg, self, 2200).show_toast()

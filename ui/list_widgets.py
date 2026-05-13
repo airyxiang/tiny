@@ -1,4 +1,6 @@
-from PyQt6.QtCore import Qt, QMimeData, QRectF, QSize, QTimer
+import logging
+
+from PyQt6.QtCore import Qt, QMimeData, QRectF, QSize, QTimer, pyqtSignal
 from PyQt6.QtGui import (
     QBrush,
     QColor,
@@ -19,6 +21,9 @@ from PyQt6.QtWidgets import (
 )
 
 
+logger = logging.getLogger(__name__)
+
+
 ROLE_ITEM_ID = int(Qt.ItemDataRole.UserRole)
 ROLE_SUBTITLE = ROLE_ITEM_ID + 1
 ROLE_BADGE = ROLE_ITEM_ID + 2
@@ -29,6 +34,8 @@ ROLE_VIEW_MODE = ROLE_ITEM_ID + 4
 class DraggableListWidget(QListWidget):
     COLUMN_COUNT = 3
     LAYOUT_PADDING = 30
+
+    compareRequested = pyqtSignal('qint64', 'qint64')
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -50,6 +57,7 @@ class DraggableListWidget(QListWidget):
         self._layout_padding = self.LAYOUT_PADDING
         self._auto_column_counts: list[int] | None = None
         self._min_item_width = 1
+        self._max_item_width: int | None = None
         self._layout_reschedule_pending = False
 
     def set_column_count(self, column_count: int) -> None:
@@ -58,6 +66,13 @@ class DraggableListWidget(QListWidget):
 
     def set_layout_padding(self, padding: int) -> None:
         self._layout_padding = max(0, int(padding))
+        self._apply_three_column_layout()
+
+    def set_max_item_width(self, width: int | None) -> None:
+        if width is None:
+            self._max_item_width = None
+        else:
+            self._max_item_width = max(1, int(width))
         self._apply_three_column_layout()
 
     def set_auto_column_counts(
@@ -87,7 +102,68 @@ class DraggableListWidget(QListWidget):
             mimeData.setData('application/x-item-id', item_id.encode())
             drag = QDrag(self)
             drag.setMimeData(mimeData)
-            drag.exec(Qt.DropAction.CopyAction)
+            drag.exec(Qt.DropAction.CopyAction | Qt.DropAction.MoveAction)
+
+    def _has_our_payload(self, event) -> bool:
+        return event.mimeData().hasFormat('application/x-item-id')
+
+    def dragEnterEvent(self, event):
+        if self._has_our_payload(event):
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event):
+        if self._has_our_payload(event):
+            event.acceptProposedAction()
+        else:
+            super().dragMoveEvent(event)
+
+    def _read_source_id(self, event) -> int | None:
+        try:
+            qba = event.mimeData().data('application/x-item-id')
+            raw = qba.data() if hasattr(qba, "data") else bytes(qba)
+            return int(raw.decode())
+        except (ValueError, AttributeError, UnicodeDecodeError) as exc:
+            logger.debug("dropEvent: source id parse failed: %s", exc)
+            return None
+
+    def dropEvent(self, event):
+        if not self._has_our_payload(event):
+            super().dropEvent(event)
+            return
+
+        source_id = self._read_source_id(event)
+        if source_id is None:
+            logger.info("dropEvent: failed to parse source id from mime")
+            event.ignore()
+            return
+
+        point = event.position().toPoint()
+        target_item = self.itemAt(point)
+        if target_item is None:
+            # Drop fell on padding/spacing — use the nearest row instead.
+            row = self.indexAt(point).row()
+            if row >= 0:
+                target_item = self.item(row)
+
+        if target_item is None:
+            logger.debug("dropEvent: no item under drop point %s", point)
+            event.ignore()
+            return
+
+        target_id = target_item.data(Qt.ItemDataRole.UserRole)
+        if not isinstance(target_id, int):
+            logger.debug("dropEvent: target_id is not int: %r", target_id)
+            event.ignore()
+            return
+        if target_id == source_id:
+            logger.debug("dropEvent: source == target (%s), ignored", target_id)
+            event.ignore()
+            return
+
+        event.acceptProposedAction()
+        self.compareRequested.emit(source_id, target_id)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -127,6 +203,8 @@ class DraggableListWidget(QListWidget):
 
         available_width -= spacing * (column_count - 1)
         item_width = max(1, available_width // column_count)
+        if self._max_item_width is not None:
+            item_width = min(item_width, self._max_item_width)
         self._last_item_width = item_width
 
         max_item_height = 0

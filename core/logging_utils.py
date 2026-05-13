@@ -78,8 +78,28 @@ def configure_logging(log_path: str, level: int = logging.INFO) -> None:
 
 
 def install_crash_handlers(fault_log_path: str) -> Optional[IO[str]]:
-    fault_file = open(fault_log_path, "a", encoding="utf-8")
-    faulthandler.enable(file=fault_file, all_threads=True)
+    fault_file: Optional[IO[str]] = None
+    candidate_paths = [
+        fault_log_path,
+        os.path.join(tempfile.gettempdir(), os.path.basename(fault_log_path)),
+    ]
+    for candidate in candidate_paths:
+        try:
+            parent_dir = os.path.dirname(candidate)
+            if parent_dir:
+                os.makedirs(parent_dir, exist_ok=True)
+            fault_file = open(candidate, "a", encoding="utf-8")
+            break
+        except OSError:
+            continue
+
+    try:
+        if fault_file is not None:
+            faulthandler.enable(file=fault_file, all_threads=True)
+        else:
+            faulthandler.enable(all_threads=True)
+    except OSError:
+        pass
 
     def excepthook(exc_type, exc, traceback) -> None:
         logging.critical(

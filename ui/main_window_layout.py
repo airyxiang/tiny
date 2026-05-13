@@ -1,0 +1,264 @@
+from PyQt6.QtCore import Qt, QSize
+from PyQt6.QtWidgets import (
+    QCheckBox,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QScrollArea,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from .calculator import CalculatorWidget
+from .favorites_list import FavoritesList
+from .list_widgets import ClipboardItemDelegate, DraggableListWidget
+from .styles import (
+    BACKGROUND_FRAME_STYLE,
+    BACKGROUND_STYLE,
+    CALCULATOR_STYLE,
+    FAVORITES_STYLE,
+    MFA_STYLE,
+    PAST_STYLE,
+    SCROLL_STYLE,
+    SEARCH_STYLE,
+)
+from .title import CustomTitleBar
+
+
+class MainWindowLayoutMixin:
+    def init_ui(self):
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+
+        container = QWidget()
+        self.setCentralWidget(container)
+        main_layout = QVBoxLayout(container)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+
+        self.background = QFrame()
+        self.background.setObjectName("background")
+        bg_layout = QVBoxLayout(self.background)
+        bg_layout.setContentsMargins(10, 10, 10, 10)
+
+        self.title_bar = CustomTitleBar(self)
+        bg_layout.addWidget(self.title_bar)
+
+        self._build_search_input()
+
+        self.middle_container = QWidget()
+        self.middle_layout = QHBoxLayout(self.middle_container)
+        self.middle_layout.setContentsMargins(0, 0, 0, 0)
+        self.middle_layout.setSpacing(12)
+        self.clipboard_panel = self._build_clipboard_panel()
+        self.right_panel = self._build_right_panel()
+        self.middle_layout.addWidget(self.clipboard_panel, 7)
+        self.middle_layout.addWidget(self.right_panel, 3)
+        bg_layout.addWidget(self.middle_container)
+
+        self.setStyleSheet(BACKGROUND_STYLE)
+        self.background.setStyleSheet(BACKGROUND_FRAME_STYLE)
+
+        self.calculator = CalculatorWidget()
+        self.calculator.setStyleSheet(CALCULATOR_STYLE)
+        bg_layout.addWidget(self.calculator)
+
+        main_layout.addWidget(self.background)
+        self._apply_initial_window_geometry()
+        self._apply_minimal_mode()
+        self.update_favorites()
+
+    def _build_search_input(self) -> None:
+        self.search_input = QLineEdit()
+        self.search_input.setPlaceholderText("搜索内容或标签...")
+        self.search_input.textChanged.connect(self.search_items)
+        self.search_input.setStyleSheet(SEARCH_STYLE)
+        self.search_input.installEventFilter(self)
+
+        self.minimal_search_input = QLineEdit()
+        self.minimal_search_input.setPlaceholderText("搜索剪贴板...")
+        self.minimal_search_input.textChanged.connect(self.search_items)
+        self.minimal_search_input.setStyleSheet(SEARCH_STYLE)
+        self.minimal_search_input.installEventFilter(self)
+        self.minimal_search_input.hide()
+
+    def _build_clipboard_panel(self) -> QWidget:
+        clipboard_container = QWidget()
+        clipboard_layout = QVBoxLayout(clipboard_container)
+        clipboard_layout.setContentsMargins(0, 0, 0, 0)
+        clipboard_layout.setSpacing(10)
+        clipboard_layout.addWidget(self.minimal_search_input)
+
+        self.filter_container = QWidget()
+        filter_layout = QHBoxLayout(self.filter_container)
+        filter_layout.setContentsMargins(10, 6, 10, 6)
+        filter_layout.setSpacing(30)
+
+        self.filter_all_checkbox = QCheckBox("全部")
+        self.filter_image_checkbox = QCheckBox("图片")
+        self.filter_text_checkbox = QCheckBox("文本")
+        self.filter_object_checkbox = QCheckBox("对象")
+        self.filter_link_checkbox = QCheckBox("链接")
+
+        self.filter_all_checkbox.setChecked(True)
+        self._type_filter_checkboxes = [
+            self.filter_image_checkbox,
+            self.filter_text_checkbox,
+            self.filter_object_checkbox,
+            self.filter_link_checkbox,
+        ]
+
+        for checkbox in [self.filter_all_checkbox] + self._type_filter_checkboxes:
+            checkbox.setStyleSheet(
+                "QCheckBox { color: white; padding: 0px 6px; }"
+                "QCheckBox::indicator { width: 12px; height: 12px; }"
+            )
+            checkbox.setFixedWidth(64)
+            filter_layout.addWidget(checkbox)
+        filter_layout.addStretch()
+
+        self.view_toggle_button = QToolButton()
+        self.view_toggle_button.setCheckable(True)
+        self.view_toggle_button.setToolTip("切换视图")
+        self.view_toggle_button.setToolButtonStyle(
+            Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+        )
+        self.view_toggle_button.setStyleSheet(
+            "QToolButton { color: white; padding: 0px 8px; }"
+            "QToolButton:checked { background: rgba(255, 255, 255, 0.15); }"
+        )
+        self.view_toggle_button.toggled.connect(self._on_view_toggle)
+        filter_layout.addWidget(self.view_toggle_button)
+
+        self.filter_all_checkbox.toggled.connect(self._on_filter_all_toggled)
+        for checkbox in self._type_filter_checkboxes:
+            checkbox.toggled.connect(self._on_filter_specific_toggled)
+
+        clipboard_layout.addWidget(self.filter_container)
+
+        self.list_widget = DraggableListWidget()
+        self.list_widget.setStyleSheet(PAST_STYLE)
+        self.list_widget.setIconSize(QSize(48, 48))
+        self.list_widget.setItemDelegate(ClipboardItemDelegate(self.list_widget))
+        self.list_widget.currentItemChanged.connect(
+            self._on_clipboard_current_item_changed
+        )
+        self.list_widget.itemDoubleClicked.connect(self.copy_from_clipboard_items)
+        self.list_widget.itemClicked.connect(self._on_clipboard_item_clicked)
+        self.list_widget.compareRequested.connect(self._on_compare_requested)
+        self.list_widget.installEventFilter(self)
+        self.view_toggle_button.blockSignals(True)
+        self.view_toggle_button.setChecked(self._clipboard_view_mode == "list")
+        self.view_toggle_button.blockSignals(False)
+        self._apply_clipboard_view_mode()
+        clipboard_layout.addWidget(self.list_widget)
+
+        return clipboard_container
+
+    def _build_right_panel(self) -> QWidget:
+        right_container = QWidget()
+        right_layout = QVBoxLayout(right_container)
+        right_layout.addWidget(self.search_input)
+
+        mfa_label = QLabel("MFA")
+        mfa_label.setStyleSheet("color: white;")
+
+        mfa_header_layout = QHBoxLayout()
+        mfa_header_layout.setContentsMargins(0, 0, 0, 0)
+        mfa_header_layout.addWidget(mfa_label)
+
+        self.add_mfa_button = QPushButton("+")
+        self.add_mfa_button.setStyleSheet(
+            """
+            QPushButton {
+                color: white;
+                background: transparent;
+                border-radius: 3px;
+                padding: 0px 3px;
+            }
+            QPushButton:hover {
+                background: rgba(255, 255, 255, 0.1);
+            }
+            """
+        )
+        self.add_mfa_button.setFixedSize(20, 20)
+        self.add_mfa_button.clicked.connect(self.add_mfa_code)
+        mfa_header_layout.addStretch()
+        mfa_header_layout.addWidget(self.add_mfa_button)
+        right_layout.addLayout(mfa_header_layout)
+
+        scroll_area = QScrollArea()
+        scroll_area.setObjectName("mfa_scroll_area")
+        scroll_area.setWidgetResizable(True)
+        scroll_area.setFrameShape(QFrame.Shape.NoFrame)
+        scroll_area.setStyleSheet(SCROLL_STYLE + MFA_STYLE)
+
+        self.mfa_displays = {}
+        self.mfa_list = QWidget()
+        self.mfa_list.setStyleSheet("background: transparent; border: none;")
+        mfa_list_layout = QGridLayout()
+        mfa_list_layout.setContentsMargins(8, 8, 8, 8)
+        mfa_list_layout.setSpacing(10)
+        self.mfa_list.setLayout(mfa_list_layout)
+
+        scroll_area.setWidget(self.mfa_list)
+        right_layout.addWidget(scroll_area)
+
+        favorites_label = QLabel("Favorites")
+        favorites_label.setStyleSheet("color: white;")
+        right_layout.addWidget(favorites_label)
+
+        self.favorites_list = FavoritesList(self.clipboard_manager, self)
+        self.favorites_list.setStyleSheet(FAVORITES_STYLE)
+        self.favorites_list.itemClicked.connect(self.show_favorite_content)
+        self.favorites_list.itemDoubleClicked.connect(self.copy_from_favorite)
+        right_layout.addWidget(self.favorites_list)
+
+        return right_container
+
+    def _apply_initial_window_geometry(self) -> None:
+        self.resize(1200, 800)
+        screen = self.screen().geometry()
+        x = (screen.width() - self.width()) // 2
+        y = (screen.height() - self.height()) // 2
+        self.move(x, y)
+
+    def toggle_minimal_mode(self, enabled: bool) -> None:
+        self._minimal_mode = bool(enabled)
+        if self._minimal_mode:
+            self._normal_size_before_minimal = (self.width(), self.height())
+            self._saved_clipboard_view_mode = self._clipboard_view_mode
+            self._clipboard_view_mode = "list"
+            self.search_input.clear()
+            self.minimal_search_input.clear()
+            target_width = max(420, self.width() // 2)
+            self.resize(target_width, self.height())
+        else:
+            self._clipboard_view_mode = self._saved_clipboard_view_mode
+            self.minimal_search_input.clear()
+            if self._normal_size_before_minimal is not None:
+                width, height = self._normal_size_before_minimal
+                self.resize(width, height)
+            self._normal_size_before_minimal = None
+
+        self._apply_minimal_mode()
+        self.refresh_views()
+
+    def _apply_minimal_mode(self) -> None:
+        self.minimal_search_input.setVisible(self._minimal_mode)
+        self.search_input.setVisible(not self._minimal_mode)
+        self.filter_container.setVisible(not self._minimal_mode)
+        self.right_panel.setVisible(not self._minimal_mode)
+        self.calculator.setVisible(not self._minimal_mode)
+
+        self._apply_clipboard_view_mode()
+        self.title_bar.set_minimal_mode(self._minimal_mode)
+
+        if self._minimal_mode:
+            self.minimal_search_input.setFocus()
+            self.minimal_search_input.selectAll()
+            if self.list_widget.currentRow() < 0 and self.list_widget.count() > 0:
+                self.list_widget.setCurrentRow(0)
