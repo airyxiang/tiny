@@ -2,7 +2,7 @@ import difflib
 from dataclasses import dataclass
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QColor, QTextCharFormat, QTextCursor
+from PyQt6.QtGui import QColor, QKeySequence, QShortcut, QTextCharFormat, QTextCursor
 from PyQt6.QtWidgets import (
     QDialog,
     QHBoxLayout,
@@ -67,6 +67,8 @@ class DiffDialog(QDialog):
 
         self._populate(left_text or "", right_text or "")
         self._setup_scroll_sync()
+
+        QShortcut(QKeySequence.StandardKey.Close, self, self.close)
 
     @staticmethod
     def _make_header(title: str, side: str) -> QWidget:

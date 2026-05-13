@@ -1,5 +1,6 @@
 import logging
 
+from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -26,6 +27,7 @@ class MainWindowSettingsMixin:
         dialog.setWindowTitle("设置")
         dialog.setMinimumWidth(360)
         dialog.setStyleSheet(DIALOG_STYLE)
+        QShortcut(QKeySequence.StandardKey.Close, dialog, dialog.reject)
 
         layout = QFormLayout(dialog)
 

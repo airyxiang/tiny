@@ -133,6 +133,9 @@ class ClipboardGUI(
         self.shortcut_search = QShortcut(QKeySequence("Ctrl+F"), self)
         self.shortcut_search.activated.connect(self.focus_search)
 
+        self.shortcut_close = QShortcut(QKeySequence.StandardKey.Close, self)
+        self.shortcut_close.activated.connect(self.close)
+
     def _on_sensitive_state_changed(self, active: bool, _snapshot: str) -> None:
         if active and self.clipboard_manager.sensitive_indicator_enabled:
             self.sensitive_indicator.show_at_corner(

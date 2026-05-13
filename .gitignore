@@ -8,3 +8,4 @@ dev_start.sh
 __pycache__/
 .DS_Store
 *.py[cod]
+.claude/settings.local.json

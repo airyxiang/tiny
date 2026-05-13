@@ -1,4 +1,5 @@
 from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import QListWidget, QInputDialog, QMenu, QMessageBox
 
 from .styles import DIALOG_STYLE, RIGHT_BUTTON_MENU  # 添加这行导入
@@ -54,6 +55,7 @@ class FavoritesList(QListWidget):
             dialog.setTextValue('')
             dialog.setWindowTitle('添加收藏标签')
             dialog.setStyleSheet(DIALOG_STYLE)
+            QShortcut(QKeySequence.StandardKey.Close, dialog, dialog.reject)
 
             # dialog.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)  # 设置窗口背景透明
 
@@ -101,6 +103,7 @@ class FavoritesList(QListWidget):
                 dialog.setTextValue(tag)
                 dialog.setWindowTitle('修改收藏标签')
                 dialog.setStyleSheet(DIALOG_STYLE)  # 添加这行应用样式
+                QShortcut(QKeySequence.StandardKey.Close, dialog, dialog.reject)
 
                 if dialog.exec() == QInputDialog.DialogCode.Accepted:
                     new_tag = dialog.textValue()
