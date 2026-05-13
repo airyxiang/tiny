@@ -1,3 +1,5 @@
+import logging
+
 from PyQt6.QtCore import Qt, QMimeData, QRectF, QSize, QTimer, pyqtSignal
 from PyQt6.QtGui import (
     QBrush,
@@ -19,6 +21,9 @@ from PyQt6.QtWidgets import (
 )
 
 
+logger = logging.getLogger(__name__)
+
+
 ROLE_ITEM_ID = int(Qt.ItemDataRole.UserRole)
 ROLE_SUBTITLE = ROLE_ITEM_ID + 1
 ROLE_BADGE = ROLE_ITEM_ID + 2
@@ -30,7 +35,7 @@ class DraggableListWidget(QListWidget):
     COLUMN_COUNT = 3
     LAYOUT_PADDING = 30
 
-    compareRequested = pyqtSignal(int, int)
+    compareRequested = pyqtSignal('qint64', 'qint64')
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -97,41 +102,63 @@ class DraggableListWidget(QListWidget):
             mimeData.setData('application/x-item-id', item_id.encode())
             drag = QDrag(self)
             drag.setMimeData(mimeData)
-            drag.exec(Qt.DropAction.CopyAction)
+            drag.exec(Qt.DropAction.CopyAction | Qt.DropAction.MoveAction)
+
+    def _has_our_payload(self, event) -> bool:
+        return event.mimeData().hasFormat('application/x-item-id')
 
     def dragEnterEvent(self, event):
-        if event.mimeData().hasFormat('application/x-item-id') and event.source() is self:
+        if self._has_our_payload(event):
             event.acceptProposedAction()
         else:
             super().dragEnterEvent(event)
 
     def dragMoveEvent(self, event):
-        if event.mimeData().hasFormat('application/x-item-id') and event.source() is self:
+        if self._has_our_payload(event):
             event.acceptProposedAction()
         else:
             super().dragMoveEvent(event)
 
-    def dropEvent(self, event):
-        if not (
-            event.mimeData().hasFormat('application/x-item-id')
-            and event.source() is self
-        ):
-            super().dropEvent(event)
-            return
-
+    def _read_source_id(self, event) -> int | None:
         try:
-            source_id = int(event.mimeData().data('application/x-item-id').data().decode())
-        except (ValueError, AttributeError):
+            qba = event.mimeData().data('application/x-item-id')
+            raw = qba.data() if hasattr(qba, "data") else bytes(qba)
+            return int(raw.decode())
+        except (ValueError, AttributeError, UnicodeDecodeError) as exc:
+            logger.debug("dropEvent: source id parse failed: %s", exc)
+            return None
+
+    def dropEvent(self, event):
+        if not self._has_our_payload(event):
             super().dropEvent(event)
             return
 
-        target_item = self.itemAt(event.position().toPoint())
+        source_id = self._read_source_id(event)
+        if source_id is None:
+            logger.info("dropEvent: failed to parse source id from mime")
+            event.ignore()
+            return
+
+        point = event.position().toPoint()
+        target_item = self.itemAt(point)
         if target_item is None:
+            # Drop fell on padding/spacing — use the nearest row instead.
+            row = self.indexAt(point).row()
+            if row >= 0:
+                target_item = self.item(row)
+
+        if target_item is None:
+            logger.debug("dropEvent: no item under drop point %s", point)
             event.ignore()
             return
 
         target_id = target_item.data(Qt.ItemDataRole.UserRole)
-        if not isinstance(target_id, int) or target_id == source_id:
+        if not isinstance(target_id, int):
+            logger.debug("dropEvent: target_id is not int: %r", target_id)
+            event.ignore()
+            return
+        if target_id == source_id:
+            logger.debug("dropEvent: source == target (%s), ignored", target_id)
             event.ignore()
             return
 

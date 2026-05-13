@@ -200,6 +200,10 @@ class MainWindowViewsMixin:
             for item in clipboard_items
             if not self.clipboard_manager.is_panel_hidden(item)
         ]
+        logger.debug(
+            "update_list: rendering %d items",
+            len(clipboard_items),
+        )
         icon_provider = QFileIconProvider()
         preview_max_chars = 300 if self._clipboard_view_mode == "cards" else 900
         preview_max_lines = 4 if self._clipboard_view_mode == "cards" else 3

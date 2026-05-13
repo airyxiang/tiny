@@ -1,8 +1,11 @@
+import logging
 import sys
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import QMainWindow
+
+logger = logging.getLogger(__name__)
 
 from .main_window_clipboard_actions import MainWindowClipboardActionsMixin
 from .main_window_keyboard import MainWindowKeyboardMixin
@@ -146,16 +149,29 @@ class ClipboardGUI(
         left = self._find_item_by_id(left_id)
         right = self._find_item_by_id(right_id)
         if left is None or right is None:
+            logger.warning(
+                "compareRequested: item not found left=%s(found=%s) right=%s(found=%s)",
+                left_id,
+                left is not None,
+                right_id,
+                right is not None,
+            )
+            ToastNotification("找不到对应剪贴板条目", self, 1800).show_toast()
             return
         comparable = {"text", "url", "file-promise"}
         if left.content_type not in comparable or right.content_type not in comparable:
-            ToastNotification("仅支持文本类条目对比", self, 1800).show_toast()
+            ToastNotification(
+                f"仅支持文本类条目对比（{left.content_type} vs {right.content_type}）",
+                self,
+                2000,
+            ).show_toast()
             return
-        DiffDialog(
+        dialog = DiffDialog(
             left_text=left.content or "",
             right_text=right.content or "",
             parent=self,
-        ).exec()
+        )
+        dialog.exec()
 
     def _find_item_by_id(self, item_id: int):
         for item in self.clipboard_manager.items:
