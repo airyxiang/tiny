@@ -70,6 +70,9 @@ class ClipboardGUI(
     _apply_pending_clipboard_refresh = (
         MainWindowWindowingMixin._apply_pending_clipboard_refresh
     )
+    _ensure_floating_panel_configured = (
+        MainWindowWindowingMixin._ensure_floating_panel_configured
+    )
     showEvent = MainWindowWindowingMixin.showEvent
     focusInEvent = MainWindowWindowingMixin.focusInEvent
     hideToBackground = MainWindowWindowingMixin.hideToBackground
@@ -120,6 +123,7 @@ class ClipboardGUI(
 
         self.setAttribute(Qt.WidgetAttribute.WA_QuitOnClose, False)
         self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
 
         self.refresh_views()
 
@@ -129,6 +133,8 @@ class ClipboardGUI(
         )
         if sys.platform == "darwin":
             self.setWindowFlag(Qt.WindowType.Tool, True)
+
+        self._floating_panel_configured = False
 
         self.shortcut_search = QShortcut(QKeySequence("Ctrl+F"), self)
         self.shortcut_search.activated.connect(self.focus_search)

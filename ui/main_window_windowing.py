@@ -3,6 +3,11 @@ import logging
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QListWidgetItem, QMainWindow
 
+from .panel_setup_macos import (
+    configure_floating_panel,
+    is_supported as panel_supported,
+    make_key_window,
+)
 from .styles import TITLE_BAR_STYLE
 
 logger = logging.getLogger(__name__)
@@ -42,8 +47,22 @@ class MainWindowWindowingMixin:
 
     def showEvent(self, event):
         QMainWindow.showEvent(self, event)
+        self._ensure_floating_panel_configured()
         self._apply_pending_clipboard_refresh()
         self.focus_search()
+
+    def _ensure_floating_panel_configured(self) -> None:
+        if getattr(self, "_floating_panel_configured", False):
+            return
+        if not panel_supported():
+            self._floating_panel_configured = True
+            return
+        ok = configure_floating_panel(self)
+        if ok:
+            self._floating_panel_configured = True
+            logger.info("Floating panel (NSPanel) configured")
+        else:
+            logger.warning("Floating panel configuration failed; will retry next show")
 
     def focusInEvent(self, event):
         QMainWindow.focusInEvent(self, event)
@@ -57,10 +76,16 @@ class MainWindowWindowingMixin:
         self.show()
         self.setWindowState(
             self.windowState() & ~Qt.WindowState.WindowMinimized
-            | Qt.WindowState.WindowActive
         )
         self.raise_()
-        self.activateWindow()
+        # IMPORTANT: do not call self.activateWindow() — on macOS Qt translates
+        # it to [NSApp activateIgnoringOtherApps:YES], which steals focus from
+        # the frontmost app even when this window is a nonactivating panel.
+        # Make the NSWindow key directly so it can receive keystrokes without
+        # bringing our app to the foreground.
+        if not make_key_window(self):
+            # Non-macOS fallback (or pyobjc failure): use Qt activate.
+            self.activateWindow()
         self._apply_pending_clipboard_refresh()
         self.focus_search()
 

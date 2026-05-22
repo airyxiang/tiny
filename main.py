@@ -16,6 +16,7 @@ from core.logging_utils import (
     install_qt_message_handler,
 )
 from ui.main_window import ClipboardGUI
+from ui.panel_setup_macos import set_accessory_activation_policy
 
 
 def _ensure_global_hotkey_is_alive(
@@ -42,6 +43,9 @@ def main():
 
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
+    # Must run before app.exec(): turns this process into a panel-style
+    # accessory app (no Dock icon, no menu bar, does not activate on launch).
+    set_accessory_activation_policy()
 
     db = DB()
     stored_max_items = db.get_setting("max_items")

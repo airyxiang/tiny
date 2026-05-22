@@ -31,9 +31,9 @@ class MainWindowKeyboardMixin:
             if event.key() == Qt.Key.Key_Return or event.key() == Qt.Key.Key_Enter:
                 current_item = self.list_widget.currentItem()
                 if current_item:
-                    if self._minimal_mode:
-                        self.copy_from_clipboard_items_quick(current_item)
-                    else:
+                    if self.clipboard_manager.paste_on_enter:
                         self.paste_from_clipboard_items(current_item)
+                    else:
+                        self.copy_from_clipboard_items_quick(current_item)
                 return True
         return QMainWindow.eventFilter(self, obj, event)

@@ -36,7 +36,9 @@ class ClipboardManager(QObject):
         self._sensitive_indicator_enabled: bool = True
         self._sensitive_indicator_corner: str = "bottom-right"
         self._last_sensitive_active: Optional[bool] = None
+        self._paste_on_enter: bool = True
         self._load_sensitive_settings()
+        self._load_paste_on_enter_setting()
         self._clipboard_change_scheduled = False
         self._clipboard_change_in_progress = False
         self._clipboard_change_needs_rerun = False
@@ -370,6 +372,18 @@ class ClipboardManager(QObject):
         )
         self.db.set_setting("sensitive_indicator_corner", corner)
         self.reload_sensitive_settings()
+
+    def _load_paste_on_enter_setting(self) -> None:
+        val = self.db.get_setting("paste_on_enter")
+        self._paste_on_enter = (val != "0") if val is not None else True
+
+    def set_paste_on_enter(self, enabled: bool) -> None:
+        self._paste_on_enter = bool(enabled)
+        self.db.set_setting("paste_on_enter", "1" if self._paste_on_enter else "0")
+
+    @property
+    def paste_on_enter(self) -> bool:
+        return self._paste_on_enter
 
     @property
     def sensitive_keywords(self) -> list[str]:

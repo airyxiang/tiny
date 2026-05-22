@@ -4,7 +4,14 @@
       "Bash(python3 -c \"from ui.calculator import CalculatorWidget; print\\('ok'\\)\")",
       "Bash(python3 -c \"import sys; print\\(sys.executable\\)\")",
       "Bash(.venv/bin/python -c \"import sys; print\\(sys.executable\\); from ui.calculator import CalculatorWidget; print\\('import ok'\\)\")",
-      "Bash(.venv/bin/python *)"
+      "Bash(.venv/bin/python *)",
+      "Bash(.venv/bin/python -c ' *)",
+      "Bash(python3 -c \"import AppKit; print\\('pyobjc available'\\)\")",
+      "Bash(python3 -c \"import objc; print\\('objc available'\\)\")",
+      "Bash(pip3 install *)",
+      "Bash(python3 *)",
+      "Bash(git *)",
+      "Bash(/Users/airyxiang/projects/clip-pannel/.venv/bin/python *)"
     ]
   }
 }

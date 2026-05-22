@@ -84,6 +84,10 @@ class MainWindowSettingsMixin:
         layout.addRow("", sensitive_indicator_enabled_input)
         layout.addRow("悬浮位置:", sensitive_corner_input)
 
+        paste_on_enter_input = QCheckBox("按 Enter 直接粘贴到上一个应用（关闭则仅复制到剪贴板）")
+        paste_on_enter_input.setChecked(self.clipboard_manager.paste_on_enter)
+        layout.addRow("回车行为:", paste_on_enter_input)
+
         button_box = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok
             | QDialogButtonBox.StandardButton.Cancel
@@ -150,7 +154,19 @@ class MainWindowSettingsMixin:
             else:
                 hotkey_failed = True
 
-        if not max_items_saved and not hotkey_saved and not sensitive_changed:
+        new_paste_on_enter = paste_on_enter_input.isChecked()
+        paste_on_enter_changed = (
+            new_paste_on_enter != self.clipboard_manager.paste_on_enter
+        )
+        if paste_on_enter_changed:
+            self.clipboard_manager.set_paste_on_enter(new_paste_on_enter)
+
+        if (
+            not max_items_saved
+            and not hotkey_saved
+            and not sensitive_changed
+            and not paste_on_enter_changed
+        ):
             return
 
         if hotkey_failed:
