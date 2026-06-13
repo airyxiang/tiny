@@ -31,6 +31,7 @@ def test_clipboard_item_to_dict_roundtrip():
         "timestamp": ts.isoformat(),
         "tags": ["a", "b"],
         "pinned": True,
+        "encrypted": False,
     }
 
 

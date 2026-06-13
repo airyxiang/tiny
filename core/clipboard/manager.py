@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import QApplication, QMessageBox
 
 from core.clipboard.image_payload import encode_raw_rgba_image_payload
 from core.database import ClipboardItem, DB
+from core.security import crypto
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +69,7 @@ class ClipboardManager(QObject):
         self.clipboard.dataChanged.connect(self._schedule_clipboard_change)
         self._start_clipboard_polling()
         self._load_from_db()
+        self._encrypt_existing_sensitive()
 
     def _schedule_clipboard_change(self) -> None:
         if self._clipboard_change_in_progress:
@@ -309,6 +311,7 @@ class ClipboardManager(QObject):
                     self.content_changed.emit(existing)
                     return
 
+            self._apply_encryption_flag(item)
             try:
                 item.id = self._save_to_db(item)
             except Exception:
@@ -350,7 +353,40 @@ class ClipboardManager(QObject):
     def reload_sensitive_settings(self) -> None:
         self._load_sensitive_settings()
         self._last_sensitive_active = None
+        self._encrypt_existing_sensitive()
         self._reevaluate_sensitive_state()
+
+    def _apply_encryption_flag(self, item) -> None:
+        """Mark sensitive text-like items so they are encrypted at rest."""
+        should = (
+            item.content_type in self._SENSITIVE_TEXT_TYPES
+            and self._is_sensitive(item.content or "")
+        )
+        if should and not crypto.is_available():
+            logger.warning(
+                "Sensitive clipboard item could not be encrypted "
+                "(crypto unavailable); storing without encryption."
+            )
+            item.encrypted = False
+            return
+        item.encrypted = should
+
+    def _encrypt_existing_sensitive(self) -> None:
+        """Encrypt any pre-existing plaintext rows that now match keywords."""
+        if not self._sensitive_patterns or not crypto.is_available():
+            return
+        for item in self.items:
+            if (
+                not item.encrypted
+                and item.content_type in self._SENSITIVE_TEXT_TYPES
+                and self._is_sensitive(item.content or "")
+            ):
+                item.encrypted = True
+                try:
+                    self._update_in_db(item)
+                except Exception:
+                    logger.exception("Failed to encrypt existing sensitive item")
+                    item.encrypted = False
 
     def save_sensitive_settings(
         self,

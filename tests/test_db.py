@@ -82,6 +82,50 @@ def test_two_factor_codes(db):
     assert {c.name for c in db.load_codes()} == {"aws"}
 
 
+def test_encrypted_item_is_ciphertext_at_rest(tmp_path, monkeypatch):
+    from cryptography.fernet import Fernet
+    from core.security import crypto
+
+    monkeypatch.setenv("CLIP_PANEL_DB_PATH", str(tmp_path / "devbox.db"))
+    monkeypatch.setenv("CLIP_PANEL_ENC_KEY", Fernet.generate_key().decode())
+    crypto.reset()
+
+    instance = DB()
+    try:
+        plaintext = "api_key=SUPER_SECRET_VALUE"
+        item = ClipboardItem(content=plaintext, content_type="text", encrypted=True)
+        item.id = instance.save_item(item)
+
+        raw = instance._conn.execute(
+            "SELECT content, encrypted FROM clipboard_items WHERE id = ?",
+            (item.id,),
+        ).fetchone()
+        assert raw[1] == 1
+        assert raw[0] != plaintext  # stored value is ciphertext
+
+        loaded = instance.load_items()[0]
+        assert loaded.content == plaintext  # decrypted transparently
+        assert loaded.encrypted is True
+    finally:
+        instance.close()
+        crypto.reset()
+
+
+def test_plaintext_item_unchanged(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLIP_PANEL_DB_PATH", str(tmp_path / "devbox.db"))
+    instance = DB()
+    try:
+        item = ClipboardItem(content="not secret", content_type="text")
+        item.id = instance.save_item(item)
+        raw = instance._conn.execute(
+            "SELECT content, encrypted FROM clipboard_items WHERE id = ?",
+            (item.id,),
+        ).fetchone()
+        assert raw == ("not secret", 0)
+    finally:
+        instance.close()
+
+
 def test_legacy_db_is_migrated(tmp_path, monkeypatch):
     legacy_dir = tmp_path / "legacy"
     legacy_dir.mkdir()

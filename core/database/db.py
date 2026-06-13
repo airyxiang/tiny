@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import shutil
 import sqlite3
@@ -9,6 +10,8 @@ from pathlib import Path
 from typing import List, Optional
 
 from core.database.models import ClipboardItem, TwoFactorSecret
+
+logger = logging.getLogger(__name__)
 
 APP_NAME = "DevBox"
 DB_FILENAME = "devbox.db"
@@ -88,6 +91,33 @@ class DB:
             except Exception:
                 pass
 
+    @staticmethod
+    def _encode_content(item) -> str:
+        """Return the content to persist, encrypting it for sensitive items."""
+        if getattr(item, "encrypted", False):
+            from core.security import crypto
+
+            return crypto.encrypt(item.content or "")
+        return item.content
+
+    @staticmethod
+    def _decode_content(content, encrypted) -> str:
+        if encrypted:
+            from core.security import crypto
+
+            try:
+                return crypto.decrypt(content or "")
+            except Exception:
+                logger.exception("Failed to decrypt stored content")
+                return ""
+        return content
+
+    @staticmethod
+    def _ensure_column(conn, table: str, column: str, ddl: str) -> None:
+        cols = [r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()]
+        if column not in cols:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {ddl}")
+
     def _init_db(self):
         with self._lock, self._conn as conn:
             conn.execute("""
@@ -97,7 +127,8 @@ class DB:
                     content_type TEXT NOT NULL,
                     timestamp TEXT NOT NULL,
                     tags TEXT,
-                    pinned INTEGER DEFAULT 0
+                    pinned INTEGER DEFAULT 0,
+                    encrypted INTEGER DEFAULT 0
                 );
             """)
             conn.execute("""
@@ -107,7 +138,8 @@ class DB:
                     content_type TEXT NOT NULL,
                     timestamp TEXT NOT NULL,
                     tags TEXT,
-                    pinned INTEGER DEFAULT 0
+                    pinned INTEGER DEFAULT 0,
+                    encrypted INTEGER DEFAULT 0
                 );
             """)
             conn.execute("""
@@ -125,6 +157,13 @@ class DB:
                     value TEXT NOT NULL
                 );
             """)
+            # Migrate pre-existing databases that lack the encryption column.
+            self._ensure_column(
+                conn, "clipboard_items", "encrypted", "encrypted INTEGER DEFAULT 0"
+            )
+            self._ensure_column(
+                conn, "favorite_items", "encrypted", "encrypted INTEGER DEFAULT 0"
+            )
 
     def get_setting(self, key: str) -> Optional[str]:
         with self._lock, self._conn as conn:
@@ -149,20 +188,22 @@ class DB:
             )
 
     def save_item(self, item) -> int:
+        stored_content = self._encode_content(item)
         with self._lock, self._conn as conn:
             if item.id is None:
                 cursor = conn.execute(
                     """
                     INSERT INTO clipboard_items
-                    (content, content_type, timestamp, tags, pinned)
-                    VALUES (?, ?, ?, ?, ?)
+                    (content, content_type, timestamp, tags, pinned, encrypted)
+                    VALUES (?, ?, ?, ?, ?, ?)
                     """,
                     (
-                        item.content,
+                        stored_content,
                         item.content_type,
                         item.timestamp.isoformat(),
                         json.dumps(item.tags),
                         1 if item.pinned else 0,
+                        1 if item.encrypted else 0,
                     ),
                 )
                 return int(cursor.lastrowid)
@@ -170,16 +211,17 @@ class DB:
             conn.execute(
                 """
                 INSERT INTO clipboard_items
-                (id, content, content_type, timestamp, tags, pinned)
-                VALUES (?, ?, ?, ?, ?, ?)
+                (id, content, content_type, timestamp, tags, pinned, encrypted)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     item.id,
-                    item.content,
+                    stored_content,
                     item.content_type,
                     item.timestamp.isoformat(),
                     json.dumps(item.tags),
                     1 if item.pinned else 0,
+                    1 if item.encrypted else 0,
                 ),
             )
             return int(item.id)
@@ -187,18 +229,21 @@ class DB:
     def load_items(self) -> List[ClipboardItem]:
         with self._lock, self._conn as conn:
             cursor = conn.execute("""
-                SELECT * FROM clipboard_items 
+                SELECT id, content, content_type, timestamp, tags, pinned, encrypted
+                FROM clipboard_items
                 ORDER BY CASE WHEN pinned = 1 THEN 0 ELSE 1 END, timestamp DESC
             """)
             items = []
             for row in cursor.fetchall():
+                encrypted = bool(row[6])
                 items.append(ClipboardItem(
                     id=row[0],
-                    content=row[1],
+                    content=self._decode_content(row[1], encrypted),
                     content_type=row[2],
                     timestamp=datetime.fromisoformat(row[3]),
                     tags=json.loads(row[4]) if row[4] else [],
-                    pinned=bool(row[5])
+                    pinned=bool(row[5]),
+                    encrypted=encrypted
                 ))
             return items
 
@@ -231,17 +276,19 @@ class DB:
             return codes
 
     def update_item(self, item):
+        stored_content = self._encode_content(item)
         with self._lock, self._conn as conn:
             conn.execute("""
                 UPDATE clipboard_items 
-                SET content=?, content_type=?, timestamp=?, tags=?, pinned=?
+                SET content=?, content_type=?, timestamp=?, tags=?, pinned=?, encrypted=?
                 WHERE id=?
             """, (
-                item.content,
+                stored_content,
                 item.content_type,
                 item.timestamp.isoformat(),
                 json.dumps(item.tags),
                 1 if item.pinned else 0,
+                1 if item.encrypted else 0,
                 item.id
             ))
 
@@ -251,10 +298,12 @@ class DB:
 
     def save_favorite(self, item_id, tag):
         with self._lock, self._conn as conn:
+            # Copies content verbatim from the source row; if it was encrypted
+            # the favorite keeps the ciphertext and the encrypted flag.
             conn.execute("""
                 INSERT INTO favorite_items 
-                (content, content_type, timestamp, tags, pinned)
-                select content, content_type, timestamp, ?, pinned
+                (content, content_type, timestamp, tags, pinned, encrypted)
+                select content, content_type, timestamp, ?, pinned, encrypted
                 from clipboard_items WHERE id = ?
             """, (
                 json.dumps(tag), item_id
@@ -263,18 +312,21 @@ class DB:
     def load_favorites(self) -> list:
         with self._lock, self._conn as conn:
             cursor = conn.execute("""
-                SELECT * FROM favorite_items 
+                SELECT id, content, content_type, timestamp, tags, pinned, encrypted
+                FROM favorite_items
                 ORDER BY timestamp DESC
             """)
             items = []
             for row in cursor.fetchall():
+                encrypted = bool(row[6])
                 items.append(ClipboardItem(
                     id=row[0],
-                    content=row[1],
+                    content=self._decode_content(row[1], encrypted),
                     content_type=row[2],
                     timestamp=datetime.fromisoformat(row[3]),
                     tags=json.loads(row[4]) if row[4] else [],
-                    pinned=bool(row[5])
+                    pinned=bool(row[5]),
+                    encrypted=encrypted
                 ))
             return items
 

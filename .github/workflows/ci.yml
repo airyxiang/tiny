@@ -23,9 +23,10 @@ jobs:
           cache: pip
 
       - name: Install test dependencies
-        # The core/model/json tests do not need PyQt6, so only the lightweight
-        # runtime deps used by those modules are installed here.
-        run: pip install pyotp pytest
+        # The core/model/json/crypto tests do not need PyQt6, so only the
+        # lightweight runtime deps used by those modules are installed here.
+        # Encryption tests use CLIP_PANEL_ENC_KEY, so keyring is not required.
+        run: pip install pyotp cryptography pytest
 
       - name: Run tests
         run: pytest

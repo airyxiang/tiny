@@ -15,6 +15,8 @@ OPTIONS = {
         # 'Cocoa',  # 添加这一行
         'pyotp',
         'pynput',
+        'cryptography',
+        'keyring',
     ],
     'includes': [
         'sqlite3',
