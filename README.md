@@ -1,29 +1,73 @@
-# Clipboard manage tool
+# DevBox
 
-A lightweight clipboard management tool that supports text and image management, search, and topping functions.
+A lightweight macOS developer panel built with Python + PyQt6. At its core it is
+a clipboard manager that lives in the menu bar and is summoned with a global
+hotkey, with a few extra developer tools bundled in.
 
 ## Features
 
-- Automatically save the last unique 100 clipboard records
-- Support text and image content
-- support searching topping and tagging
+- Automatically keeps the most recent unique clipboard records (default 100)
+- Supports text, images, URLs and file paths
+- Search, pin and tag/favorite clipboard entries
+- Built-in TOTP / 2FA code generator (auto-refreshes every 30s)
+- Text comparison with inline diff highlighting and JSON pretty-printing
+- Sensitive-content detection that hides matching entries in the panel
+- Calculator, minimal mode and a draggable frameless floating panel
+- Global hotkey to show/hide the panel (default `ctrl+alt+cmd+i`)
 
 ## Requirements
 
+- macOS
 - Python 3.8+
 - PyQt6
 
-## Setup
+## Install dependencies
 
-Clear cache first
+```bash
+pip install -r requirements.txt
 ```
-rm build dist
+
+## Run in development
+
+```bash
+python main.py
 ```
-Build mac app
+
+> On first launch macOS will ask for **Accessibility** (and possibly **Input
+> Monitoring**) permissions so the global hotkey can work:
+> System Settings → Privacy & Security → Accessibility.
+
+## Build the macOS app
+
+```bash
+# Clear previous build artifacts
+rm -rf build dist
+
+# Build DevBox.app with py2app
+python setup.py py2app
 ```
-python setup.py py2app     
-```
-Run app in a dev mode
-```chatinput
-./dev_start.sh 
+
+The bundled app is written to `dist/DevBox.app`. Move it to `/Applications`, then
+`start.sh` can be used to launch it.
+
+## Data location
+
+Application data (clipboard history, favorites, 2FA secrets, settings) is stored
+in a SQLite database:
+
+- macOS: `~/Library/Application Support/DevBox/devbox.db`
+
+You can override the location with environment variables:
+
+- `CLIP_PANEL_DB_PATH` — full path to the database file
+- `CLIP_PANEL_DATA_DIR` — directory that holds `devbox.db`
+
+Databases from older builds (the previous `clip-panel` directory or an
+`instance/devbox.db`) are migrated automatically on first launch.
+
+## Tests
+
+```bash
+pip install pytest
+pytest
 ```

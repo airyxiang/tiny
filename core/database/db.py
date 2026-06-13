@@ -3,40 +3,53 @@ import os
 import shutil
 import sqlite3
 import sys
+import threading
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional
 
 from core.database.models import ClipboardItem, TwoFactorSecret
 
-APP_NAME = "clip-panel"
+APP_NAME = "DevBox"
 DB_FILENAME = "devbox.db"
+# Data-directory names used by previous builds; kept so existing user data is
+# migrated to the current location on first launch.
+LEGACY_APP_NAMES = ("clip-panel",)
+
+
+def _platform_data_dir(app_name: str) -> Path:
+    home = Path.home()
+    if sys.platform == "darwin":
+        return home / "Library" / "Application Support" / app_name
+    if sys.platform.startswith("win"):
+        appdata = os.environ.get("APPDATA")
+        return Path(appdata) / app_name if appdata else home / app_name
+
+    state_home = os.environ.get("XDG_STATE_HOME")
+    if state_home:
+        return Path(state_home) / app_name
+    return home / ".local" / "state" / app_name
 
 
 def _resolve_data_dir() -> Path:
     custom_dir = os.environ.get("CLIP_PANEL_DATA_DIR")
     if custom_dir:
         return Path(custom_dir).expanduser()
-
-    home = Path.home()
-    if sys.platform == "darwin":
-        return home / "Library" / "Application Support" / APP_NAME
-    if sys.platform.startswith("win"):
-        appdata = os.environ.get("APPDATA")
-        return Path(appdata) / APP_NAME if appdata else home / APP_NAME
-
-    state_home = os.environ.get("XDG_STATE_HOME")
-    if state_home:
-        return Path(state_home) / APP_NAME
-    return home / ".local" / "state" / APP_NAME
+    return _platform_data_dir(APP_NAME)
 
 
-def _resolve_legacy_db_path() -> Path:
+def _resolve_instance_db_path() -> Path:
     if getattr(sys, "frozen", False):
         app_root = Path(sys.executable).resolve().parents[2]
     else:
         app_root = Path(__file__).resolve().parents[2]
     return app_root.parent / "instance" / DB_FILENAME
+
+
+def _resolve_legacy_db_paths() -> List[Path]:
+    paths = [_platform_data_dir(name) / DB_FILENAME for name in LEGACY_APP_NAMES]
+    paths.append(_resolve_instance_db_path())
+    return paths
 
 
 class DB:
@@ -49,20 +62,34 @@ class DB:
             data_dir = _resolve_data_dir()
             data_dir.mkdir(parents=True, exist_ok=True)
             db_path = data_dir / DB_FILENAME
-
-            legacy_path = _resolve_legacy_db_path()
-            if not db_path.exists() and legacy_path.exists():
-                try:
-                    shutil.copy2(legacy_path, db_path)
-                except OSError:
-                    pass
+            if not db_path.exists():
+                self._migrate_legacy_db(db_path)
 
         self.db_path = str(db_path)
+        self._lock = threading.RLock()
+        self._conn = sqlite3.connect(self.db_path, check_same_thread=False)
 
         self._init_db()
 
+    @staticmethod
+    def _migrate_legacy_db(target: Path) -> None:
+        for legacy_path in _resolve_legacy_db_paths():
+            if legacy_path.exists():
+                try:
+                    shutil.copy2(legacy_path, target)
+                except OSError:
+                    continue
+                return
+
+    def close(self) -> None:
+        with self._lock:
+            try:
+                self._conn.close()
+            except Exception:
+                pass
+
     def _init_db(self):
-        with sqlite3.connect(self.db_path) as conn:
+        with self._lock, self._conn as conn:
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS clipboard_items (
                     id INTEGER PRIMARY KEY,
@@ -100,7 +127,7 @@ class DB:
             """)
 
     def get_setting(self, key: str) -> Optional[str]:
-        with sqlite3.connect(self.db_path) as conn:
+        with self._lock, self._conn as conn:
             cursor = conn.execute(
                 "SELECT value FROM app_settings WHERE key = ?",
                 (key,),
@@ -111,7 +138,7 @@ class DB:
             return row[0]
 
     def set_setting(self, key: str, value: str) -> None:
-        with sqlite3.connect(self.db_path) as conn:
+        with self._lock, self._conn as conn:
             conn.execute(
                 """
                 INSERT INTO app_settings (key, value)
@@ -122,7 +149,7 @@ class DB:
             )
 
     def save_item(self, item) -> int:
-        with sqlite3.connect(self.db_path) as conn:
+        with self._lock, self._conn as conn:
             if item.id is None:
                 cursor = conn.execute(
                     """
@@ -157,8 +184,8 @@ class DB:
             )
             return int(item.id)
 
-    def load_items(self) -> [ClipboardItem]:
-        with sqlite3.connect(self.db_path) as conn:
+    def load_items(self) -> List[ClipboardItem]:
+        with self._lock, self._conn as conn:
             cursor = conn.execute("""
                 SELECT * FROM clipboard_items 
                 ORDER BY CASE WHEN pinned = 1 THEN 0 ELSE 1 END, timestamp DESC
@@ -175,8 +202,8 @@ class DB:
                 ))
             return items
 
-    def load_codes(self, code_id=None, name=None, issuer=None) -> [TwoFactorSecret]:
-        with sqlite3.connect(self.db_path) as conn:
+    def load_codes(self, code_id=None, name=None, issuer=None) -> List[TwoFactorSecret]:
+        with self._lock, self._conn as conn:
             query = "SELECT * FROM two_factor_secrets WHERE 1=1"
             params = []
 
@@ -204,7 +231,7 @@ class DB:
             return codes
 
     def update_item(self, item):
-        with sqlite3.connect(self.db_path) as conn:
+        with self._lock, self._conn as conn:
             conn.execute("""
                 UPDATE clipboard_items 
                 SET content=?, content_type=?, timestamp=?, tags=?, pinned=?
@@ -219,11 +246,11 @@ class DB:
             ))
 
     def remove_item(self, item_id):
-        with sqlite3.connect(self.db_path) as conn:
+        with self._lock, self._conn as conn:
             conn.execute("DELETE FROM clipboard_items WHERE id=?", (item_id,))
 
     def save_favorite(self, item_id, tag):
-        with sqlite3.connect(self.db_path) as conn:
+        with self._lock, self._conn as conn:
             conn.execute("""
                 INSERT INTO favorite_items 
                 (content, content_type, timestamp, tags, pinned)
@@ -234,7 +261,7 @@ class DB:
             ))
 
     def load_favorites(self) -> list:
-        with sqlite3.connect(self.db_path) as conn:
+        with self._lock, self._conn as conn:
             cursor = conn.execute("""
                 SELECT * FROM favorite_items 
                 ORDER BY timestamp DESC
@@ -253,7 +280,7 @@ class DB:
 
     def remove_favorite(self, item_id):
         """通过标签删除收藏项"""
-        with sqlite3.connect(self.db_path) as conn:
+        with self._lock, self._conn as conn:
             conn.execute("""
                 DELETE FROM favorite_items 
                 WHERE id = ?
@@ -261,7 +288,7 @@ class DB:
 
     def update_favorite_tag_by_id(self, item_id, new_tag):
         """更新收藏标签"""
-        with sqlite3.connect(self.db_path) as conn:
+        with self._lock, self._conn as conn:
             conn.execute("""
                 UPDATE favorite_items
                 SET tags = ?
@@ -269,7 +296,7 @@ class DB:
             """, (json.dumps(new_tag), item_id))
 
     def save_code(self, code: TwoFactorSecret):
-        with sqlite3.connect(self.db_path) as conn:
+        with self._lock, self._conn as conn:
             conn.execute("""
                 INSERT INTO two_factor_secrets
                 (name, secret, issuer)
@@ -281,7 +308,7 @@ class DB:
             ))
 
     def add_code(self, name, secret, issuer):
-        with sqlite3.connect(self.db_path) as conn:
+        with self._lock, self._conn as conn:
             conn.execute("""
                 INSERT INTO two_factor_secrets
                 (name, secret, issuer)
@@ -293,5 +320,5 @@ class DB:
             ))
 
     def remove_code(self, code_id):
-        with sqlite3.connect(self.db_path) as conn:
+        with self._lock, self._conn as conn:
             conn.execute("DELETE FROM two_factor_secrets WHERE id=?", (code_id,))

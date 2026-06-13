@@ -16,7 +16,10 @@ from core.logging_utils import (
     install_qt_message_handler,
 )
 from ui.main_window import ClipboardGUI
-from ui.panel_setup_macos import set_accessory_activation_policy
+from ui.panel_setup_macos import (
+    install_dialog_raiser,
+    set_accessory_activation_policy,
+)
 
 
 def _ensure_global_hotkey_is_alive(
@@ -46,6 +49,9 @@ def main():
     # Must run before app.exec(): turns this process into a panel-style
     # accessory app (no Dock icon, no menu bar, does not activate on launch).
     set_accessory_activation_policy()
+    # Keep dialogs (diff, settings, message boxes) above the floating panel,
+    # which lives at the status-window level.
+    install_dialog_raiser(app)
 
     db = DB()
     stored_max_items = db.get_setting("max_items")

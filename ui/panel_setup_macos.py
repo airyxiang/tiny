@@ -5,6 +5,7 @@ On non-Darwin platforms `configure_floating_panel` is a no-op that returns False
 """
 import logging
 import platform
+from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -129,6 +130,59 @@ def make_key_window(widget) -> bool:
     except Exception:
         logger.exception("Failed to makeKeyWindow via pyobjc")
         return False
+
+
+def raise_window_above_panel(widget, level: Optional[int] = None) -> bool:
+    """Lift a window's NSWindow above the floating panel's status level.
+
+    The main panel sits at ``NS_STATUS_WINDOW_LEVEL`` (25); dialogs spawned by
+    it default to the normal window level (0) and would otherwise render *below*
+    the panel. Bumping the dialog one level higher keeps it visible and clickable.
+    """
+    if not _IS_DARWIN or not _PYOBJC_AVAILABLE:
+        return False
+    window = _ns_window_from_qt(widget)
+    if window is None:
+        return False
+    target_level = NS_STATUS_WINDOW_LEVEL + 1 if level is None else level
+    try:
+        window.setLevel_(target_level)
+        window.orderFront_(None)
+        return True
+    except Exception:
+        logger.exception("Failed to raise window above panel via pyobjc")
+        return False
+
+
+def install_dialog_raiser(app) -> bool:
+    """Install an app-wide filter that lifts modal dialogs above the panel.
+
+    Installing the filter on the QApplication object means it observes events
+    for every object in the app, so it covers ``DiffDialog``, the inline
+    settings/MFA dialogs, ``QInputDialog`` and every ``QMessageBox`` (including
+    the static helpers) without having to subclass each one.
+    """
+    if not _IS_DARWIN or not _PYOBJC_AVAILABLE:
+        return False
+
+    from PyQt6.QtCore import QEvent, QObject, QTimer
+    from PyQt6.QtWidgets import QDialog
+
+    class _DialogRaiser(QObject):
+        def eventFilter(self, obj, event):
+            try:
+                if event.type() == QEvent.Type.Show and isinstance(obj, QDialog):
+                    # Defer until the native NSWindow exists and is ordered in.
+                    QTimer.singleShot(0, lambda d=obj: raise_window_above_panel(d))
+            except Exception:
+                logger.exception("DialogRaiser event filter failed")
+            return False
+
+    raiser = _DialogRaiser(app)
+    app.installEventFilter(raiser)
+    # Keep a reference on the app so the filter is not garbage-collected.
+    app._dialog_raiser = raiser
+    return True
 
 
 def is_supported() -> bool:
