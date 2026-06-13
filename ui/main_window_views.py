@@ -1,7 +1,7 @@
 import logging
 import os
 
-from PyQt6.QtCore import Qt, QSize, QFileInfo, QSignalBlocker, QUrl
+from PyQt6.QtCore import Qt, QSize, QFileInfo, QSignalBlocker, QTimer, QUrl
 from PyQt6.QtGui import QBrush, QColor, QIcon, QPixmap
 from PyQt6.QtWidgets import QFileIconProvider, QListView, QListWidgetItem
 
@@ -225,7 +225,8 @@ class MainWindowViewsMixin:
             elif item.content_type == "image":
                 badge = "IMG"
                 try:
-                    pixmap = decode_image_payload_to_pixmap(item.content or "")
+                    payload = self.clipboard_manager.get_image_payload(item.id)
+                    pixmap = decode_image_payload_to_pixmap(payload or "")
                     if pixmap is not None and not pixmap.isNull():
                         icon_pixmap = pixmap.scaled(
                             QSize(48, 48),
@@ -301,6 +302,44 @@ class MainWindowViewsMixin:
 
             list_item.setData(Qt.ItemDataRole.UserRole, item.id)
             self.list_widget.addItem(list_item)
+
+    def _maybe_load_more_history(self, value: int) -> None:
+        """Pull in older history when the user scrolls near the bottom.
+
+        The actual load is deferred to the event loop (never run synchronously
+        from inside ``update_list``, which would re-enter the list rebuild and
+        crash Qt). Only active when no search filter is narrowing the list.
+        """
+        if self._loading_more or self.list_widget is None:
+            return
+
+        scroll_bar = self.list_widget.verticalScrollBar()
+        # Require a genuinely scrollable, scrolled-to-bottom list. This also
+        # avoids spurious triggers while the list is first being populated.
+        if scroll_bar.maximum() <= 0 or value < scroll_bar.maximum() - 48:
+            return
+
+        active_search = (
+            self.minimal_search_input.text().strip()
+            if self._minimal_mode
+            else self.search_input.text().strip()
+        )
+        if active_search:
+            return
+        if not self.clipboard_manager.has_more_items():
+            return
+
+        self._loading_more = True
+        QTimer.singleShot(0, lambda v=value: self._load_more_history(v))
+
+    def _load_more_history(self, value: int) -> None:
+        try:
+            added = self.clipboard_manager.load_more()
+            if added:
+                self.refresh_views()
+                self.list_widget.verticalScrollBar().setValue(value)
+        finally:
+            self._loading_more = False
 
     def search_items(self):
         self.refresh_views()

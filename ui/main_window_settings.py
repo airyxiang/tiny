@@ -88,6 +88,20 @@ class MainWindowSettingsMixin:
         paste_on_enter_input.setChecked(self.clipboard_manager.paste_on_enter)
         layout.addRow("回车行为:", paste_on_enter_input)
 
+        feature_calc_input = QCheckBox("计算器 / 转换工具")
+        feature_calc_input.setChecked(
+            self.clipboard_manager.is_feature_enabled("calculator")
+        )
+        feature_mfa_input = QCheckBox("MFA 验证码")
+        feature_mfa_input.setChecked(self.clipboard_manager.is_feature_enabled("mfa"))
+        feature_fav_input = QCheckBox("收藏夹")
+        feature_fav_input.setChecked(
+            self.clipboard_manager.is_feature_enabled("favorites")
+        )
+        layout.addRow("启用模块:", feature_calc_input)
+        layout.addRow("", feature_mfa_input)
+        layout.addRow("", feature_fav_input)
+
         button_box = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok
             | QDialogButtonBox.StandardButton.Cancel
@@ -161,11 +175,25 @@ class MainWindowSettingsMixin:
         if paste_on_enter_changed:
             self.clipboard_manager.set_paste_on_enter(new_paste_on_enter)
 
+        features_changed = False
+        for name, widget in (
+            ("calculator", feature_calc_input),
+            ("mfa", feature_mfa_input),
+            ("favorites", feature_fav_input),
+        ):
+            new_value = widget.isChecked()
+            if new_value != self.clipboard_manager.is_feature_enabled(name):
+                self.clipboard_manager.set_feature_enabled(name, new_value)
+                features_changed = True
+        if features_changed:
+            self._apply_feature_visibility()
+
         if (
             not max_items_saved
             and not hotkey_saved
             and not sensitive_changed
             and not paste_on_enter_changed
+            and not features_changed
         ):
             return
 

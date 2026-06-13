@@ -126,6 +126,92 @@ def test_plaintext_item_unchanged(tmp_path, monkeypatch):
         instance.close()
 
 
+def test_image_payload_stored_in_blob_table_not_hot_row(db):
+    payload = "rawrgba:1:1:4:" + "A" * 64
+    item = ClipboardItem(content=payload, content_type="image")
+    item.content_hash = "deadbeef"
+    item.id = db.save_item(item)
+
+    raw = db._conn.execute(
+        "SELECT content FROM clipboard_items WHERE id = ?", (item.id,)
+    ).fetchone()
+    assert raw[0] == ""  # hot row carries no image bytes
+
+    blob = db._conn.execute(
+        "SELECT payload FROM clipboard_blobs WHERE item_id = ?", (item.id,)
+    ).fetchone()
+    assert blob[0] == payload
+
+    # Lazy load: in-memory content is empty, payload fetched on demand.
+    loaded = db.load_items()[0]
+    assert loaded.content == ""
+    assert loaded.content_type == "image"
+    assert loaded.content_hash == "deadbeef"
+    assert db.get_image_payload(item.id) == payload
+
+
+def test_remove_image_item_drops_blob(db):
+    item = ClipboardItem(content="base64data", content_type="image")
+    item.id = db.save_item(item)
+    assert db.get_image_payload(item.id) == "base64data"
+
+    db.remove_item(item.id)
+    assert db.get_image_payload(item.id) is None
+    assert db.count_items() == 0
+
+
+def test_image_favorite_keeps_payload_inline(db):
+    item = ClipboardItem(content="img-bytes", content_type="image")
+    item.id = db.save_item(item)
+
+    db.save_favorite(item.id, ["pic"])
+    fav = db.load_favorites()[0]
+    assert fav.content_type == "image"
+    assert fav.content == "img-bytes"  # self-contained, no blob lookup needed
+    assert fav.tags == ["pic"]
+
+
+def test_pagination_limit_offset_and_count(db):
+    for n in range(5):
+        db.save_item(ClipboardItem(content=f"text-{n}", content_type="text"))
+
+    assert db.count_items() == 5
+
+    first_page = db.load_items(limit=2, offset=0)
+    second_page = db.load_items(limit=2, offset=2)
+    assert [i.content for i in first_page] == ["text-4", "text-3"]
+    assert [i.content for i in second_page] == ["text-2", "text-1"]
+
+    assert len(db.load_items()) == 5  # no limit returns everything
+
+
+def test_inline_image_migrated_to_blob_on_open(tmp_path, monkeypatch):
+    db_path = tmp_path / "devbox.db"
+    monkeypatch.setenv("CLIP_PANEL_DB_PATH", str(db_path))
+    instance = DB()
+    # Simulate a legacy row: image bytes inline in the hot table.
+    with instance._lock, instance._conn as conn:
+        conn.execute(
+            "INSERT INTO clipboard_items "
+            "(content, content_type, timestamp, tags, pinned, encrypted) "
+            "VALUES (?, 'image', '2024-01-01T00:00:00', '[]', 0, 0)",
+            ("legacy-image-bytes",),
+        )
+    instance.close()
+
+    # Reopening triggers _migrate_image_blobs.
+    reopened = DB()
+    try:
+        row = reopened._conn.execute(
+            "SELECT content FROM clipboard_items WHERE content_type='image'"
+        ).fetchone()
+        assert row[0] == ""
+        item = reopened.load_items()[0]
+        assert reopened.get_image_payload(item.id) == "legacy-image-bytes"
+    finally:
+        reopened.close()
+
+
 def test_legacy_db_is_migrated(tmp_path, monkeypatch):
     legacy_dir = tmp_path / "legacy"
     legacy_dir.mkdir()

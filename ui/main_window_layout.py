@@ -69,7 +69,16 @@ class MainWindowLayoutMixin:
         main_layout.addWidget(self.background)
         self._apply_initial_window_geometry()
         self._apply_minimal_mode()
+        self._apply_feature_visibility()
         self.update_favorites()
+
+    def _apply_feature_visibility(self) -> None:
+        """Show/hide optional modules according to the feature switches."""
+        manager = self.clipboard_manager
+        self.mfa_section.setVisible(manager.is_feature_enabled("mfa"))
+        self.favorites_section.setVisible(manager.is_feature_enabled("favorites"))
+        if not self._minimal_mode:
+            self.calculator.setVisible(manager.is_feature_enabled("calculator"))
 
     def _build_search_input(self) -> None:
         self.search_input = QLineEdit()
@@ -149,6 +158,9 @@ class MainWindowLayoutMixin:
         self.list_widget.itemDoubleClicked.connect(self.copy_from_clipboard_items)
         self.list_widget.itemClicked.connect(self._on_clipboard_item_clicked)
         self.list_widget.compareRequested.connect(self._on_compare_requested)
+        self.list_widget.verticalScrollBar().valueChanged.connect(
+            self._maybe_load_more_history
+        )
         self.list_widget.installEventFilter(self)
         self.view_toggle_button.blockSignals(True)
         self.view_toggle_button.setChecked(self._clipboard_view_mode == "list")
@@ -162,6 +174,11 @@ class MainWindowLayoutMixin:
         right_container = QWidget()
         right_layout = QVBoxLayout(right_container)
         right_layout.addWidget(self.search_input)
+
+        # MFA module (toggleable via feature switch).
+        self.mfa_section = QWidget()
+        mfa_section_layout = QVBoxLayout(self.mfa_section)
+        mfa_section_layout.setContentsMargins(0, 0, 0, 0)
 
         mfa_label = QLabel("MFA")
         mfa_label.setStyleSheet("color: white;")
@@ -188,7 +205,7 @@ class MainWindowLayoutMixin:
         self.add_mfa_button.clicked.connect(self.add_mfa_code)
         mfa_header_layout.addStretch()
         mfa_header_layout.addWidget(self.add_mfa_button)
-        right_layout.addLayout(mfa_header_layout)
+        mfa_section_layout.addLayout(mfa_header_layout)
 
         scroll_area = QScrollArea()
         scroll_area.setObjectName("mfa_scroll_area")
@@ -205,17 +222,24 @@ class MainWindowLayoutMixin:
         self.mfa_list.setLayout(mfa_list_layout)
 
         scroll_area.setWidget(self.mfa_list)
-        right_layout.addWidget(scroll_area)
+        mfa_section_layout.addWidget(scroll_area)
+        right_layout.addWidget(self.mfa_section)
+
+        # Favorites module (toggleable via feature switch).
+        self.favorites_section = QWidget()
+        favorites_section_layout = QVBoxLayout(self.favorites_section)
+        favorites_section_layout.setContentsMargins(0, 0, 0, 0)
 
         favorites_label = QLabel("Favorites")
         favorites_label.setStyleSheet("color: white;")
-        right_layout.addWidget(favorites_label)
+        favorites_section_layout.addWidget(favorites_label)
 
         self.favorites_list = FavoritesList(self.clipboard_manager, self)
         self.favorites_list.setStyleSheet(FAVORITES_STYLE)
         self.favorites_list.itemClicked.connect(self.show_favorite_content)
         self.favorites_list.itemDoubleClicked.connect(self.copy_from_favorite)
-        right_layout.addWidget(self.favorites_list)
+        favorites_section_layout.addWidget(self.favorites_list)
+        right_layout.addWidget(self.favorites_section)
 
         return right_container
 
@@ -252,7 +276,8 @@ class MainWindowLayoutMixin:
         self.search_input.setVisible(not self._minimal_mode)
         self.filter_container.setVisible(not self._minimal_mode)
         self.right_panel.setVisible(not self._minimal_mode)
-        self.calculator.setVisible(not self._minimal_mode)
+        calculator_on = self.clipboard_manager.is_feature_enabled("calculator")
+        self.calculator.setVisible(not self._minimal_mode and calculator_on)
 
         self._apply_clipboard_view_mode()
         self.title_bar.set_minimal_mode(self._minimal_mode)

@@ -157,13 +157,53 @@ class DB:
                     value TEXT NOT NULL
                 );
             """)
-            # Migrate pre-existing databases that lack the encryption column.
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS clipboard_blobs (
+                    item_id INTEGER PRIMARY KEY,
+                    payload TEXT NOT NULL
+                );
+            """)
+            # Migrate pre-existing databases that lack the newer columns.
             self._ensure_column(
                 conn, "clipboard_items", "encrypted", "encrypted INTEGER DEFAULT 0"
             )
             self._ensure_column(
                 conn, "favorite_items", "encrypted", "encrypted INTEGER DEFAULT 0"
             )
+            self._ensure_column(
+                conn, "clipboard_items", "content_hash", "content_hash TEXT"
+            )
+            self._ensure_column(
+                conn, "favorite_items", "content_hash", "content_hash TEXT"
+            )
+            self._migrate_image_blobs(conn)
+
+    @staticmethod
+    def _migrate_image_blobs(conn) -> None:
+        """One-time move of inline image payloads into ``clipboard_blobs``.
+
+        Historically image data was stored as a (large) base64/raw string in
+        ``clipboard_items.content``, which bloated the hot table and forced every
+        image into memory on load. We relocate it to a side table keyed by id and
+        blank the main column so lists/searches stay cheap. Pure SQL, so it does
+        not pull payloads through Python; safe to re-run (idempotent).
+        """
+        pending = conn.execute(
+            "SELECT COUNT(*) FROM clipboard_items "
+            "WHERE content_type='image' AND content <> ''"
+        ).fetchone()[0]
+        if not pending:
+            return
+        logger.info("Migrating %d inline image payloads to blob table", pending)
+        conn.execute(
+            "INSERT OR IGNORE INTO clipboard_blobs (item_id, payload) "
+            "SELECT id, content FROM clipboard_items "
+            "WHERE content_type='image' AND content <> ''"
+        )
+        conn.execute(
+            "UPDATE clipboard_items SET content='' "
+            "WHERE content_type='image' AND content <> ''"
+        )
 
     def get_setting(self, key: str) -> Optional[str]:
         with self._lock, self._conn as conn:
@@ -188,14 +228,18 @@ class DB:
             )
 
     def save_item(self, item) -> int:
-        stored_content = self._encode_content(item)
+        is_image = item.content_type == "image"
+        # Image payloads live in the side table; the hot row stores no content.
+        stored_content = "" if is_image else self._encode_content(item)
+        payload = (item.content or "") if is_image else None
         with self._lock, self._conn as conn:
             if item.id is None:
                 cursor = conn.execute(
                     """
                     INSERT INTO clipboard_items
-                    (content, content_type, timestamp, tags, pinned, encrypted)
-                    VALUES (?, ?, ?, ?, ?, ?)
+                    (content, content_type, timestamp, tags, pinned, encrypted,
+                     content_hash)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         stored_content,
@@ -204,48 +248,89 @@ class DB:
                         json.dumps(item.tags),
                         1 if item.pinned else 0,
                         1 if item.encrypted else 0,
+                        item.content_hash,
                     ),
                 )
-                return int(cursor.lastrowid)
+                new_id = int(cursor.lastrowid)
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO clipboard_items
+                    (id, content, content_type, timestamp, tags, pinned, encrypted,
+                     content_hash)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        item.id,
+                        stored_content,
+                        item.content_type,
+                        item.timestamp.isoformat(),
+                        json.dumps(item.tags),
+                        1 if item.pinned else 0,
+                        1 if item.encrypted else 0,
+                        item.content_hash,
+                    ),
+                )
+                new_id = int(item.id)
 
-            conn.execute(
-                """
-                INSERT INTO clipboard_items
-                (id, content, content_type, timestamp, tags, pinned, encrypted)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    item.id,
-                    stored_content,
-                    item.content_type,
-                    item.timestamp.isoformat(),
-                    json.dumps(item.tags),
-                    1 if item.pinned else 0,
-                    1 if item.encrypted else 0,
-                ),
-            )
-            return int(item.id)
+            if is_image:
+                conn.execute(
+                    "INSERT OR REPLACE INTO clipboard_blobs (item_id, payload) "
+                    "VALUES (?, ?)",
+                    (new_id, payload),
+                )
+            return new_id
 
-    def load_items(self) -> List[ClipboardItem]:
+    def load_items(
+        self, limit: Optional[int] = None, offset: int = 0
+    ) -> List[ClipboardItem]:
+        query = """
+            SELECT id, content, content_type, timestamp, tags, pinned, encrypted,
+                   content_hash
+            FROM clipboard_items
+            ORDER BY CASE WHEN pinned = 1 THEN 0 ELSE 1 END, timestamp DESC
+        """
+        params: list = []
+        if limit is not None:
+            query += " LIMIT ? OFFSET ?"
+            params.extend([int(limit), int(offset)])
         with self._lock, self._conn as conn:
-            cursor = conn.execute("""
-                SELECT id, content, content_type, timestamp, tags, pinned, encrypted
-                FROM clipboard_items
-                ORDER BY CASE WHEN pinned = 1 THEN 0 ELSE 1 END, timestamp DESC
-            """)
+            cursor = conn.execute(query, params)
             items = []
             for row in cursor.fetchall():
                 encrypted = bool(row[6])
+                # Image content is loaded lazily via get_image_payload(); the
+                # in-memory item keeps an empty content string.
+                content = (
+                    "" if row[2] == "image"
+                    else self._decode_content(row[1], encrypted)
+                )
                 items.append(ClipboardItem(
                     id=row[0],
-                    content=self._decode_content(row[1], encrypted),
+                    content=content,
                     content_type=row[2],
                     timestamp=datetime.fromisoformat(row[3]),
                     tags=json.loads(row[4]) if row[4] else [],
                     pinned=bool(row[5]),
-                    encrypted=encrypted
+                    encrypted=encrypted,
+                    content_hash=row[7],
                 ))
             return items
+
+    def count_items(self) -> int:
+        with self._lock, self._conn as conn:
+            return int(
+                conn.execute("SELECT COUNT(*) FROM clipboard_items").fetchone()[0]
+            )
+
+    def get_image_payload(self, item_id) -> Optional[str]:
+        """Return the (lazily-loaded) image payload string for an item, if any."""
+        with self._lock, self._conn as conn:
+            row = conn.execute(
+                "SELECT payload FROM clipboard_blobs WHERE item_id = ?",
+                (item_id,),
+            ).fetchone()
+            return row[0] if row else None
 
     def load_codes(self, code_id=None, name=None, issuer=None) -> List[TwoFactorSecret]:
         with self._lock, self._conn as conn:
@@ -276,11 +361,13 @@ class DB:
             return codes
 
     def update_item(self, item):
-        stored_content = self._encode_content(item)
+        is_image = item.content_type == "image"
+        stored_content = "" if is_image else self._encode_content(item)
         with self._lock, self._conn as conn:
             conn.execute("""
                 UPDATE clipboard_items 
-                SET content=?, content_type=?, timestamp=?, tags=?, pinned=?, encrypted=?
+                SET content=?, content_type=?, timestamp=?, tags=?, pinned=?,
+                    encrypted=?, content_hash=?
                 WHERE id=?
             """, (
                 stored_content,
@@ -289,30 +376,66 @@ class DB:
                 json.dumps(item.tags),
                 1 if item.pinned else 0,
                 1 if item.encrypted else 0,
+                item.content_hash,
                 item.id
             ))
+            if is_image and item.content:
+                conn.execute(
+                    "INSERT OR REPLACE INTO clipboard_blobs (item_id, payload) "
+                    "VALUES (?, ?)",
+                    (item.id, item.content),
+                )
 
     def remove_item(self, item_id):
         with self._lock, self._conn as conn:
             conn.execute("DELETE FROM clipboard_items WHERE id=?", (item_id,))
+            conn.execute("DELETE FROM clipboard_blobs WHERE item_id=?", (item_id,))
 
     def save_favorite(self, item_id, tag):
         with self._lock, self._conn as conn:
-            # Copies content verbatim from the source row; if it was encrypted
-            # the favorite keeps the ciphertext and the encrypted flag.
-            conn.execute("""
-                INSERT INTO favorite_items 
-                (content, content_type, timestamp, tags, pinned, encrypted)
-                select content, content_type, timestamp, ?, pinned, encrypted
-                from clipboard_items WHERE id = ?
-            """, (
-                json.dumps(tag), item_id
-            ))
+            row = conn.execute(
+                """
+                SELECT content, content_type, timestamp, pinned, encrypted,
+                       content_hash
+                FROM clipboard_items WHERE id = ?
+                """,
+                (item_id,),
+            ).fetchone()
+            if not row:
+                return
+            content, content_type, timestamp, pinned, encrypted, content_hash = row
+            # Favorites store their content inline (they are few and curated).
+            # For images, pull the payload out of the blob side table so the
+            # favorite remains self-contained.
+            if content_type == "image":
+                blob = conn.execute(
+                    "SELECT payload FROM clipboard_blobs WHERE item_id = ?",
+                    (item_id,),
+                ).fetchone()
+                content = blob[0] if blob else ""
+            conn.execute(
+                """
+                INSERT INTO favorite_items
+                (content, content_type, timestamp, tags, pinned, encrypted,
+                 content_hash)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    content,
+                    content_type,
+                    timestamp,
+                    json.dumps(tag),
+                    pinned,
+                    encrypted,
+                    content_hash,
+                ),
+            )
 
     def load_favorites(self) -> list:
         with self._lock, self._conn as conn:
             cursor = conn.execute("""
-                SELECT id, content, content_type, timestamp, tags, pinned, encrypted
+                SELECT id, content, content_type, timestamp, tags, pinned, encrypted,
+                       content_hash
                 FROM favorite_items
                 ORDER BY timestamp DESC
             """)
@@ -326,7 +449,8 @@ class DB:
                     timestamp=datetime.fromisoformat(row[3]),
                     tags=json.loads(row[4]) if row[4] else [],
                     pinned=bool(row[5]),
-                    encrypted=encrypted
+                    encrypted=encrypted,
+                    content_hash=row[7],
                 ))
             return items
 

@@ -27,9 +27,15 @@ class MainWindowClipboardActionsMixin:
                     clipboard.setText(clipboard_item.content)
                 elif clipboard_item.content_type == "image":
                     try:
-                        pixmap = decode_image_payload_to_pixmap(
-                            clipboard_item.content or ""
-                        )
+                        payload = clipboard_item.content or ""
+                        if not payload:
+                            payload = (
+                                self.clipboard_manager.get_image_payload(
+                                    clipboard_item.id
+                                )
+                                or ""
+                            )
+                        pixmap = decode_image_payload_to_pixmap(payload)
                         if pixmap is None or pixmap.isNull():
                             logger.warning(
                                 "Clipboard image payload could not be decoded."
@@ -70,8 +76,11 @@ class MainWindowClipboardActionsMixin:
         item_id = item.data(Qt.ItemDataRole.UserRole)
         for clipboard_item in self.clipboard_manager.items:
             if clipboard_item.id == item_id:
+                content = clipboard_item.content
+                if clipboard_item.content_type == "image" and not content:
+                    content = self.clipboard_manager.get_image_payload(item_id) or ""
                 self.calculator.update_from_clipboard(
-                    clipboard_item.content,
+                    content,
                     clipboard_item.content_type,
                 )
                 break

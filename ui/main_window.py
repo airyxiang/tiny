@@ -16,82 +16,25 @@ from .main_window_views import MainWindowViewsMixin
 from .main_window_windowing import MainWindowWindowingMixin
 
 
-class ClipboardGUI(
-    QMainWindow,
-):
-    open_settings = MainWindowSettingsMixin.open_settings
-    _apply_global_hotkey = MainWindowSettingsMixin._apply_global_hotkey
+# Feature behaviour is split across the mixins above. We deliberately do NOT
+# multiple-inherit them together with QMainWindow: PyQt6 crashes while building
+# the dynamic QMetaObject for such a mixin+QObject hierarchy. Instead we copy the
+# mixin methods onto ClipboardGUI after the class is defined (see the binding loop
+# at the bottom of this module). This keeps single inheritance from QMainWindow
+# while still meaning a new method added to any mixin is available automatically,
+# with no per-method wiring here.
+_FEATURE_MIXINS = (
+    MainWindowLayoutMixin,
+    MainWindowViewsMixin,
+    MainWindowClipboardActionsMixin,
+    MainWindowMFAMixin,
+    MainWindowSettingsMixin,
+    MainWindowKeyboardMixin,
+    MainWindowWindowingMixin,
+)
 
-    update_mfa_codes = MainWindowMFAMixin.update_mfa_codes
-    update_mfa_codes_if_needed = MainWindowMFAMixin.update_mfa_codes_if_needed
-    add_mfa_code = MainWindowMFAMixin.add_mfa_code
 
-    init_ui = MainWindowLayoutMixin.init_ui
-    _build_search_input = MainWindowLayoutMixin._build_search_input
-    _build_clipboard_panel = MainWindowLayoutMixin._build_clipboard_panel
-    _build_right_panel = MainWindowLayoutMixin._build_right_panel
-    _apply_initial_window_geometry = MainWindowLayoutMixin._apply_initial_window_geometry
-    toggle_minimal_mode = MainWindowLayoutMixin.toggle_minimal_mode
-    _apply_minimal_mode = MainWindowLayoutMixin._apply_minimal_mode
-
-    _on_view_toggle = MainWindowViewsMixin._on_view_toggle
-    _apply_clipboard_view_mode = MainWindowViewsMixin._apply_clipboard_view_mode
-    _get_item_base_color = MainWindowViewsMixin._get_item_base_color
-    _blend_colors = MainWindowViewsMixin._blend_colors
-    _get_item_background_brush = MainWindowViewsMixin._get_item_background_brush
-    _on_filter_all_toggled = MainWindowViewsMixin._on_filter_all_toggled
-    _on_filter_specific_toggled = MainWindowViewsMixin._on_filter_specific_toggled
-    _filter_clipboard_items_by_type = MainWindowViewsMixin._filter_clipboard_items_by_type
-    update_list = MainWindowViewsMixin.update_list
-    search_items = MainWindowViewsMixin.search_items
-    refresh_views = MainWindowViewsMixin.refresh_views
-    _match_item_query = MainWindowViewsMixin._match_item_query
-    _match_favorite_query = MainWindowViewsMixin._match_favorite_query
-
-    copy_item_to_clipboard = MainWindowClipboardActionsMixin.copy_item_to_clipboard
-    _on_clipboard_current_item_changed = (
-        MainWindowClipboardActionsMixin._on_clipboard_current_item_changed
-    )
-    show_item_content = MainWindowClipboardActionsMixin.show_item_content
-    show_favorite_content = MainWindowClipboardActionsMixin.show_favorite_content
-    show_copy_success_toast = MainWindowClipboardActionsMixin.show_copy_success_toast
-    copy_from_clipboard_items = MainWindowClipboardActionsMixin.copy_from_clipboard_items
-    copy_from_clipboard_items_quick = (
-        MainWindowClipboardActionsMixin.copy_from_clipboard_items_quick
-    )
-    paste_from_clipboard_items = MainWindowClipboardActionsMixin.paste_from_clipboard_items
-    copy_from_favorite = MainWindowClipboardActionsMixin.copy_from_favorite
-    _send_paste_keystroke = MainWindowClipboardActionsMixin._send_paste_keystroke
-    _on_clipboard_item_clicked = MainWindowClipboardActionsMixin._on_clipboard_item_clicked
-
-    eventFilter = MainWindowKeyboardMixin.eventFilter
-
-    focus_search = MainWindowWindowingMixin.focus_search
-    _apply_pending_clipboard_refresh = (
-        MainWindowWindowingMixin._apply_pending_clipboard_refresh
-    )
-    _ensure_floating_panel_configured = (
-        MainWindowWindowingMixin._ensure_floating_panel_configured
-    )
-    showEvent = MainWindowWindowingMixin.showEvent
-    focusInEvent = MainWindowWindowingMixin.focusInEvent
-    hideToBackground = MainWindowWindowingMixin.hideToBackground
-    show_and_activate = MainWindowWindowingMixin.show_and_activate
-    toggle_visibility = MainWindowWindowingMixin.toggle_visibility
-    unregister_global_hotkey = MainWindowWindowingMixin.unregister_global_hotkey
-    toggle_window_top = MainWindowWindowingMixin.toggle_window_top
-    mousePressEvent = MainWindowWindowingMixin.mousePressEvent
-    mouseMoveEvent = MainWindowWindowingMixin.mouseMoveEvent
-    mouseReleaseEvent = MainWindowWindowingMixin.mouseReleaseEvent
-    setOpacity = MainWindowWindowingMixin.setOpacity
-    pin_item = MainWindowWindowingMixin.pin_item
-    closeEvent = MainWindowWindowingMixin.closeEvent
-    hideEvent = MainWindowWindowingMixin.hideEvent
-    toggle_maximize = MainWindowWindowingMixin.toggle_maximize
-    resizeEvent = MainWindowWindowingMixin.resizeEvent
-    _on_clipboard_item_changed = MainWindowWindowingMixin._on_clipboard_item_changed
-    update_favorites = MainWindowWindowingMixin.update_favorites
-
+class ClipboardGUI(QMainWindow):
     def __init__(self, clipboard_manager):
         super().__init__()
         self.clipboard_manager = clipboard_manager
@@ -106,6 +49,7 @@ class ClipboardGUI(
         self._clipboard_view_mode = "cards"
         self._saved_clipboard_view_mode = "cards"
         self._minimal_mode = False
+        self._loading_more = False
         self._mfa_last_slot: int | None = None
         self.list_widget = None
         self.minimal_search_input = None
@@ -187,3 +131,22 @@ class ClipboardGUI(
             if item.id == item_id:
                 return item
         return None
+
+
+def _bind_mixin_methods(target, mixins):
+    """Copy callable members of each mixin onto ``target``.
+
+    Methods defined directly on ``target`` (e.g. __init__, _on_compare_requested)
+    take precedence and are never overwritten. Qt event-handler overrides such as
+    showEvent/eventFilter are plain methods on the mixins and become overrides on
+    ``target`` exactly as if they had been written in its class body.
+    """
+    own = set(vars(target))
+    for mixin in mixins:
+        for name, attr in vars(mixin).items():
+            if name.startswith("__") or not callable(attr) or name in own:
+                continue
+            setattr(target, name, attr)
+
+
+_bind_mixin_methods(ClipboardGUI, _FEATURE_MIXINS)

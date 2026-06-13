@@ -14,9 +14,10 @@ class ClipboardItem:
     tags: List[str]
     pinned: bool
     encrypted: bool
+    content_hash: Optional[str]
 
     def __init__(self, id=None, content=None, content_type=None, timestamp=None,
-                 tags=None, pinned=False, encrypted=False):
+                 tags=None, pinned=False, encrypted=False, content_hash=None):
         self.id = id
         self.content = content
         self.content_type = content_type  # text/image
@@ -26,6 +27,9 @@ class ClipboardItem:
         # In-memory content is always plaintext; this flag records whether the
         # content must be encrypted when persisted (sensitive-hit items).
         self.encrypted = encrypted
+        # Hash of the original content; lets us dedup images without keeping
+        # their (lazily-loaded) payload in memory.
+        self.content_hash = content_hash
 
     def to_dict(self):
         return {
@@ -35,7 +39,8 @@ class ClipboardItem:
             'timestamp': self.timestamp.isoformat(),
             'tags': self.tags,
             'pinned': self.pinned,
-            'encrypted': self.encrypted
+            'encrypted': self.encrypted,
+            'content_hash': self.content_hash
         }
 
 

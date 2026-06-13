@@ -32,6 +32,7 @@ def test_clipboard_item_to_dict_roundtrip():
         "tags": ["a", "b"],
         "pinned": True,
         "encrypted": False,
+        "content_hash": None,
     }
 
 

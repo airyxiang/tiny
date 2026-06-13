@@ -299,17 +299,23 @@ class ClipboardManager(QObject):
                 item.content_type,
                 len(item.content or ""),
             )
+            # Hash the captured payload now (while we still hold it in memory) so
+            # dedup keeps working for images even though their content is loaded
+            # lazily and is empty on in-memory items afterwards.
+            item.content_hash = self._hash_content(item.content)
             for existing in self.items:
-                if (
-                    existing.content == item.content
-                    and existing.content_type == item.content_type
-                ):
-                    existing.timestamp = datetime.now()
-                    self._update_in_db(existing)
-                    self.items.remove(existing)
-                    self.items.insert(0, existing)
-                    self.content_changed.emit(existing)
-                    return
+                if existing.content_type != item.content_type:
+                    continue
+                existing_hash = self._effective_hash(existing)
+                if existing_hash is None or existing_hash != item.content_hash:
+                    continue
+                existing.timestamp = datetime.now()
+                existing.content_hash = existing_hash
+                self._update_in_db(existing)
+                self.items.remove(existing)
+                self.items.insert(0, existing)
+                self.content_changed.emit(existing)
+                return
 
             self._apply_encryption_flag(item)
             try:
@@ -409,6 +415,19 @@ class ClipboardManager(QObject):
         self.db.set_setting("sensitive_indicator_corner", corner)
         self.reload_sensitive_settings()
 
+    # Optional UI modules that can be turned off ("module trimming").
+    FEATURES = ("calculator", "mfa", "favorites")
+
+    def is_feature_enabled(self, name: str) -> bool:
+        """Whether an optional UI module is enabled (defaults to on)."""
+        val = self.db.get_setting(f"feature_{name}")
+        return val != "0"
+
+    def set_feature_enabled(self, name: str, enabled: bool) -> None:
+        if name not in self.FEATURES:
+            return
+        self.db.set_setting(f"feature_{name}", "1" if enabled else "0")
+
     def _load_paste_on_enter_setting(self) -> None:
         val = self.db.get_setting("paste_on_enter")
         self._paste_on_enter = (val != "0") if val is not None else True
@@ -479,10 +498,52 @@ class ClipboardManager(QObject):
         self._last_sensitive_active = active
         self.sensitive_state_changed.emit(active, text if active else "")
 
+    @staticmethod
+    def _hash_content(content: Optional[str]) -> str:
+        return hashlib.sha256((content or "").encode("utf-8")).hexdigest()
+
+    def _effective_hash(self, item) -> Optional[str]:
+        """Hash usable for dedup, even for legacy rows without a stored hash.
+
+        Image items hold no in-memory content, so they can only be matched via a
+        previously stored hash; legacy images (hash unset) simply won't dedup.
+        """
+        if item.content_hash:
+            return item.content_hash
+        if item.content_type == "image":
+            return None
+        return self._hash_content(item.content)
+
+    def get_image_payload(self, item_id) -> Optional[str]:
+        """Lazily fetch an image item's payload string from the blob table."""
+        return self.db.get_image_payload(item_id)
+
     def _load_from_db(self):
-        """从数据库加载所有剪贴板内容"""
-        self.items = self.db.load_items()
+        """Load the most recent page of clipboard history into memory.
+
+        Only up to ``max_items`` rows are loaded; older history stays on disk and
+        can be pulled in on demand via :meth:`load_more`. This keeps startup cheap
+        even when the database holds a very large history.
+        """
+        self.items = self.db.load_items(limit=self.max_items)
         self.favorite_items = self.db.load_favorites()
+
+    def load_more(self, count: Optional[int] = None) -> int:
+        """Append the next page of older history; returns how many were added."""
+        count = count or self.max_items
+        existing_ids = {it.id for it in self.items}
+        more = self.db.load_items(limit=count, offset=len(self.items))
+        added = [it for it in more if it.id not in existing_ids]
+        self.items.extend(added)
+        return len(added)
+
+    def has_more_items(self) -> bool:
+        """Whether more history exists on disk than is currently loaded."""
+        try:
+            return self.db.count_items() > len(self.items)
+        except Exception:
+            logger.exception("Failed to count clipboard items")
+            return False
 
     def _save_to_db(self, item):
         """保存新的剪贴板内容到数据库"""
