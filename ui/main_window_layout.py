@@ -161,6 +161,12 @@ class MainWindowLayoutMixin:
         self.list_widget.verticalScrollBar().valueChanged.connect(
             self._maybe_load_more_history
         )
+        self.list_widget.setContextMenuPolicy(
+            Qt.ContextMenuPolicy.CustomContextMenu
+        )
+        self.list_widget.customContextMenuRequested.connect(
+            self._show_clipboard_context_menu
+        )
         self.list_widget.installEventFilter(self)
         self.view_toggle_button.blockSignals(True)
         self.view_toggle_button.setChecked(self._clipboard_view_mode == "list")

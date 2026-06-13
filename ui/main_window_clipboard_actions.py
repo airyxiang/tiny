@@ -2,7 +2,7 @@ import logging
 import sys
 
 from PyQt6.QtCore import Qt, QMimeData, QTimer, QUrl
-from PyQt6.QtWidgets import QApplication, QListWidgetItem, QMessageBox
+from PyQt6.QtWidgets import QApplication, QListWidgetItem, QMenu, QMessageBox
 from core.clipboard.image_payload import decode_image_payload_to_pixmap
 from pynput.keyboard import Controller, Key
 
@@ -143,6 +143,115 @@ class MainWindowClipboardActionsMixin:
         if clipboard_item is None:
             return
         QTimer.singleShot(0, self.show_copy_success_toast)
+
+    _TEXTUAL_TYPES = frozenset({"text", "url", "file-promise"})
+
+    def _show_clipboard_context_menu(self, pos) -> None:
+        list_item = self.list_widget.itemAt(pos)
+        if list_item is None:
+            return
+        clip_item = self._find_item_by_id(
+            list_item.data(Qt.ItemDataRole.UserRole)
+        )
+        if clip_item is None:
+            return
+
+        is_textual = clip_item.content_type in self._TEXTUAL_TYPES
+        menu = QMenu(self.list_widget)
+        act_copy_plain = menu.addAction("以纯文本复制")
+        act_paste_plain = menu.addAction("以纯文本粘贴")
+        act_copy_plain.setEnabled(is_textual)
+        act_paste_plain.setEnabled(is_textual)
+
+        act_json_pretty = act_json_min = act_trim = None
+        if is_textual:
+            menu.addSeparator()
+            act_json_pretty = menu.addAction("JSON 美化")
+            act_json_min = menu.addAction("JSON 压缩")
+            act_trim = menu.addAction("去除多余空白")
+
+        chosen = menu.exec(self.list_widget.mapToGlobal(pos))
+        if chosen is None:
+            return
+        if chosen is act_copy_plain:
+            self.copy_item_as_plain_text(clip_item)
+        elif chosen is act_paste_plain:
+            self.paste_item_as_plain_text(clip_item)
+        elif chosen is act_json_pretty:
+            self._apply_text_clean(clip_item, "json_pretty")
+        elif chosen is act_json_min:
+            self._apply_text_clean(clip_item, "json_minify")
+        elif chosen is act_trim:
+            self._apply_text_clean(clip_item, "trim")
+
+    def copy_item_as_plain_text(self, clip_item) -> None:
+        self._set_clipboard_text(clip_item.content or "", capture=False)
+        QTimer.singleShot(0, self.show_copy_success_toast)
+
+    def paste_item_as_plain_text(self, clip_item) -> None:
+        self._set_clipboard_text(clip_item.content or "", capture=False)
+        self.hideToBackground()
+        QTimer.singleShot(80, self._send_paste_keystroke)
+
+    def _set_clipboard_text(self, text: str, *, capture: bool) -> None:
+        """Put plain text on the clipboard.
+
+        When ``capture`` is False the clipboard change signal is suppressed so
+        the manager does not re-record the same item. When True (used for
+        transformed text) the manager records the result as a new history entry.
+        """
+        clipboard = QApplication.clipboard()
+        if capture:
+            clipboard.setText(text)
+            return
+        previously_blocked = clipboard.signalsBlocked()
+        clipboard.blockSignals(True)
+        try:
+            clipboard.setText(text)
+        finally:
+            clipboard.blockSignals(previously_blocked)
+
+    def _apply_text_clean(self, clip_item, kind: str) -> None:
+        from ui.toast import ToastNotification
+
+        source = clip_item.content or ""
+        if not source.strip():
+            return
+
+        if kind == "trim":
+            cleaned = self._normalize_whitespace(source)
+            if cleaned == source:
+                ToastNotification("没有多余空白可清理", self, 1500).show_toast()
+                return
+            self._set_clipboard_text(cleaned, capture=True)
+            ToastNotification("已复制清洗结果", self, 1600).show_toast()
+            return
+
+        from core.json_pretty import minify_json_tolerant, pretty_json_tolerant
+
+        transform = pretty_json_tolerant if kind == "json_pretty" else minify_json_tolerant
+        result = transform(source)
+        if result.parsed_segments == 0:
+            ToastNotification("未找到可解析的 JSON 片段", self, 1800).show_toast()
+            return
+
+        self._set_clipboard_text(result.text, capture=True)
+        label = "美化" if kind == "json_pretty" else "压缩"
+        if result.fully_parsed:
+            ToastNotification(f"已复制 JSON {label}结果", self, 1600).show_toast()
+        else:
+            ToastNotification(
+                f"已处理 {result.parsed_segments} 段，"
+                f"{result.failed_segments} 段保留原样",
+                self,
+                2200,
+            ).show_toast()
+
+    @staticmethod
+    def _normalize_whitespace(text: str) -> str:
+        from core.text_clean import normalize_whitespace
+
+        return normalize_whitespace(text)
 
     def _send_paste_keystroke(self):
         try:

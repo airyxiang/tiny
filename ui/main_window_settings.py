@@ -88,6 +88,10 @@ class MainWindowSettingsMixin:
         paste_on_enter_input.setChecked(self.clipboard_manager.paste_on_enter)
         layout.addRow("回车行为:", paste_on_enter_input)
 
+        shift_enter_plain_input = QCheckBox("按 Shift+Enter 以纯文本（无格式）粘贴/复制")
+        shift_enter_plain_input.setChecked(self.clipboard_manager.shift_enter_plain)
+        layout.addRow("", shift_enter_plain_input)
+
         feature_calc_input = QCheckBox("计算器 / 转换工具")
         feature_calc_input.setChecked(
             self.clipboard_manager.is_feature_enabled("calculator")
@@ -175,6 +179,13 @@ class MainWindowSettingsMixin:
         if paste_on_enter_changed:
             self.clipboard_manager.set_paste_on_enter(new_paste_on_enter)
 
+        new_shift_enter_plain = shift_enter_plain_input.isChecked()
+        shift_enter_plain_changed = (
+            new_shift_enter_plain != self.clipboard_manager.shift_enter_plain
+        )
+        if shift_enter_plain_changed:
+            self.clipboard_manager.set_shift_enter_plain(new_shift_enter_plain)
+
         features_changed = False
         for name, widget in (
             ("calculator", feature_calc_input),
@@ -193,6 +204,7 @@ class MainWindowSettingsMixin:
             and not hotkey_saved
             and not sensitive_changed
             and not paste_on_enter_changed
+            and not shift_enter_plain_changed
             and not features_changed
         ):
             return

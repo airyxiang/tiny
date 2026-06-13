@@ -1,13 +1,14 @@
-"""Tolerant JSON pretty-printer.
+"""Tolerant JSON formatting (pretty-print / minify).
 
 Tries strict json.loads first; on failure, scans the input for top-level
-balanced JSON segments (objects or arrays), pretty-prints those that parse,
-and leaves anything else verbatim with a marker line.
+balanced JSON segments (objects or arrays), reformats those that parse, and
+leaves anything else verbatim with a marker line.
 """
 from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from typing import Callable
 
 
 @dataclass
@@ -19,13 +20,30 @@ class PrettyResult:
 
 
 def pretty_json_tolerant(text: str, indent: int = 2) -> PrettyResult:
+    return _transform_json_tolerant(
+        text, lambda parsed: json.dumps(parsed, indent=indent, ensure_ascii=False)
+    )
+
+
+def minify_json_tolerant(text: str) -> PrettyResult:
+    return _transform_json_tolerant(
+        text,
+        lambda parsed: json.dumps(
+            parsed, separators=(",", ":"), ensure_ascii=False
+        ),
+    )
+
+
+def _transform_json_tolerant(
+    text: str, dump: Callable[[object], str]
+) -> PrettyResult:
     if not text or not text.strip():
         return PrettyResult(text=text, fully_parsed=False, parsed_segments=0, failed_segments=0)
 
     try:
         parsed = json.loads(text)
         return PrettyResult(
-            text=json.dumps(parsed, indent=indent, ensure_ascii=False),
+            text=dump(parsed),
             fully_parsed=True,
             parsed_segments=1,
             failed_segments=0,
@@ -64,7 +82,7 @@ def pretty_json_tolerant(text: str, indent: int = 2) -> PrettyResult:
         segment = text[next_open:end]
         try:
             parsed = json.loads(segment)
-            out_parts.append(json.dumps(parsed, indent=indent, ensure_ascii=False))
+            out_parts.append(dump(parsed))
             parsed_count += 1
         except json.JSONDecodeError:
             out_parts.append("// <unparsed>")

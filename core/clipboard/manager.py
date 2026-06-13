@@ -38,6 +38,7 @@ class ClipboardManager(QObject):
         self._sensitive_indicator_corner: str = "bottom-right"
         self._last_sensitive_active: Optional[bool] = None
         self._paste_on_enter: bool = True
+        self._shift_enter_plain: bool = True
         self._load_sensitive_settings()
         self._load_paste_on_enter_setting()
         self._clipboard_change_scheduled = False
@@ -417,10 +418,16 @@ class ClipboardManager(QObject):
 
     # Optional UI modules that can be turned off ("module trimming").
     FEATURES = ("calculator", "mfa", "favorites")
+    # The developer-conversion panel ("calculator") is off by default: macOS
+    # Spotlight already covers arithmetic, and it is the heaviest module. Power
+    # users can re-enable it in settings.
+    _FEATURE_DEFAULTS = {"calculator": False, "mfa": True, "favorites": True}
 
     def is_feature_enabled(self, name: str) -> bool:
-        """Whether an optional UI module is enabled (defaults to on)."""
+        """Whether an optional UI module is enabled."""
         val = self.db.get_setting(f"feature_{name}")
+        if val is None:
+            return self._FEATURE_DEFAULTS.get(name, True)
         return val != "0"
 
     def set_feature_enabled(self, name: str, enabled: bool) -> None:
@@ -431,14 +438,26 @@ class ClipboardManager(QObject):
     def _load_paste_on_enter_setting(self) -> None:
         val = self.db.get_setting("paste_on_enter")
         self._paste_on_enter = (val != "0") if val is not None else True
+        val = self.db.get_setting("shift_enter_plain")
+        self._shift_enter_plain = (val != "0") if val is not None else True
 
     def set_paste_on_enter(self, enabled: bool) -> None:
         self._paste_on_enter = bool(enabled)
         self.db.set_setting("paste_on_enter", "1" if self._paste_on_enter else "0")
 
+    def set_shift_enter_plain(self, enabled: bool) -> None:
+        self._shift_enter_plain = bool(enabled)
+        self.db.set_setting(
+            "shift_enter_plain", "1" if self._shift_enter_plain else "0"
+        )
+
     @property
     def paste_on_enter(self) -> bool:
         return self._paste_on_enter
+
+    @property
+    def shift_enter_plain(self) -> bool:
+        return self._shift_enter_plain
 
     @property
     def sensitive_keywords(self) -> list[str]:

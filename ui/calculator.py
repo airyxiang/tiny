@@ -24,7 +24,8 @@ from PyQt6.QtWidgets import (
 from ui.editor import CodeEditor
 from ui.styles import CONVERSION_STYLE, INPUT_STYLE, SCROLL_STYLE, SMALL_BUTTON_STYLE
 from core.clipboard.image_payload import decode_image_payload_to_pixmap
-from core.json_pretty import pretty_json_tolerant
+from core.json_pretty import minify_json_tolerant, pretty_json_tolerant
+from core.text_clean import normalize_whitespace
 
 logger = logging.getLogger(__name__)
 
@@ -411,9 +412,23 @@ class CalculatorWidget(QWidget):
         json_button.setToolTip("JSON 美化（容错）")
         json_button.clicked.connect(self.pretty_json_in_place)
 
+        json_min_button = create_button("text-x-generic")
+        json_min_button.setText("}{")
+        json_min_button.setIcon(QIcon())
+        json_min_button.setToolTip("JSON 压缩（最小化）")
+        json_min_button.clicked.connect(self.minify_json_in_place)
+
+        trim_button = create_button("edit-clear")
+        trim_button.setText("¶")
+        trim_button.setIcon(QIcon())
+        trim_button.setToolTip("去除多余空白")
+        trim_button.clicked.connect(self.trim_in_place)
+
         # 添加按钮到按钮容器
         button_layout.addWidget(wrap_button)
         button_layout.addWidget(json_button)
+        button_layout.addWidget(json_min_button)
+        button_layout.addWidget(trim_button)
         button_layout.addWidget(copy_button)
         button_layout.addWidget(clear_button)
 
@@ -781,3 +796,37 @@ class CalculatorWidget(QWidget):
                 f"{result.failed_segments} 段未能解析（保留原样）"
             )
             ToastNotification(msg, self, 2200).show_toast()
+
+    def minify_json_in_place(self):
+        text = self.result_display.toPlainText()
+        if not text or not text.strip():
+            return
+
+        result = minify_json_tolerant(text)
+        if result.parsed_segments == 0:
+            from ui.toast import ToastNotification
+            ToastNotification("未找到可解析的 JSON 片段", self, 1800).show_toast()
+            return
+
+        self.result_display.setPlainText(result.text)
+
+        if not result.fully_parsed:
+            from ui.toast import ToastNotification
+            msg = (
+                f"已压缩 {result.parsed_segments} 段，"
+                f"{result.failed_segments} 段未能解析（保留原样）"
+            )
+            ToastNotification(msg, self, 2200).show_toast()
+
+    def trim_in_place(self):
+        text = self.result_display.toPlainText()
+        if not text or not text.strip():
+            return
+
+        cleaned = normalize_whitespace(text)
+        if cleaned == text:
+            from ui.toast import ToastNotification
+            ToastNotification("没有多余空白可清理", self, 1500).show_toast()
+            return
+
+        self.result_display.setPlainText(cleaned)

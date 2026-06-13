@@ -171,6 +171,36 @@ def test_image_favorite_keeps_payload_inline(db):
     assert fav.tags == ["pic"]
 
 
+def test_feature_flags_defaults_and_override(db):
+    from core.clipboard.manager import ClipboardManager
+
+    # Construct without __init__ (which needs Qt/clipboard); only db is used.
+    mgr = ClipboardManager.__new__(ClipboardManager)
+    mgr.db = db
+
+    assert mgr.is_feature_enabled("calculator") is False  # off by default
+    assert mgr.is_feature_enabled("mfa") is True
+    assert mgr.is_feature_enabled("favorites") is True
+
+    mgr.set_feature_enabled("calculator", True)
+    assert mgr.is_feature_enabled("calculator") is True
+    mgr.set_feature_enabled("mfa", False)
+    assert mgr.is_feature_enabled("mfa") is False
+
+
+def test_shift_enter_plain_setting_roundtrip(db):
+    from core.clipboard.manager import ClipboardManager
+
+    mgr = ClipboardManager.__new__(ClipboardManager)
+    mgr.db = db
+    mgr._load_paste_on_enter_setting()
+    assert mgr.shift_enter_plain is True  # default on
+
+    mgr.set_shift_enter_plain(False)
+    mgr._load_paste_on_enter_setting()
+    assert mgr.shift_enter_plain is False
+
+
 def test_pagination_limit_offset_and_count(db):
     for n in range(5):
         db.save_item(ClipboardItem(content=f"text-{n}", content_type="text"))

@@ -134,17 +134,19 @@ class ClipboardGUI(QMainWindow):
 
 
 def _bind_mixin_methods(target, mixins):
-    """Copy callable members of each mixin onto ``target``.
+    """Copy each mixin's members (methods and class-level constants) onto target.
 
-    Methods defined directly on ``target`` (e.g. __init__, _on_compare_requested)
+    Members defined directly on ``target`` (e.g. __init__, _on_compare_requested)
     take precedence and are never overwritten. Qt event-handler overrides such as
     showEvent/eventFilter are plain methods on the mixins and become overrides on
-    ``target`` exactly as if they had been written in its class body.
+    ``target`` exactly as if they had been written in its class body. Non-callable
+    class attributes (e.g. _TEXTUAL_TYPES) are copied too, so a mixin method can
+    reference ``self.<constant>``.
     """
     own = set(vars(target))
     for mixin in mixins:
         for name, attr in vars(mixin).items():
-            if name.startswith("__") or not callable(attr) or name in own:
+            if name.startswith("__") or name in own:
                 continue
             setattr(target, name, attr)
 
