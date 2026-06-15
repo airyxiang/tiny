@@ -106,6 +106,6 @@ class MainWindowMFAMixin:
             try:
                 self.clipboard_manager.add_mfa_code(name, secret, issuer)
                 self.update_mfa_codes()
-                QMessageBox.information(self, "Success", "MFA code added successfully")
+                QMessageBox.information(self, "成功", "已成功添加 MFA 验证码")
             except Exception as exc:
-                QMessageBox.critical(self, "Error", f"Failed to add MFA code: {exc}")
+                QMessageBox.critical(self, "错误", f"添加 MFA 验证码失败：{exc}")

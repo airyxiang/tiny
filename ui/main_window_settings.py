@@ -242,16 +242,16 @@ class MainWindowSettingsMixin:
             )
         self.global_hotkey = old_hotkey
 
-        normalized = result.normalized_shortcut or "<unknown>"
+        normalized = result.normalized_shortcut or "未知"
         QMessageBox.warning(
             self,
-            "Hotkey registration failed",
-            "Global hotkey could not be registered.\n\n"
-            f"Shortcut: {shortcut}\n"
-            f"Normalized: {normalized}\n"
-            f"Error: {result.error}\n\n"
-            "On macOS, grant permissions in:\n"
-            "System Settings → Privacy & Security → Accessibility\n"
-            "and possibly Input Monitoring.",
+            "全局热键注册失败",
+            "无法注册全局热键，已恢复为原快捷键。\n\n"
+            f"快捷键：{shortcut}\n"
+            f"解析结果：{normalized}\n"
+            f"错误信息：{result.error}\n\n"
+            "在 macOS 上，请前往以下位置授予权限：\n"
+            "系统设置 → 隐私与安全性 → 辅助功能，\n"
+            "如仍无效，请同时开启“输入监控”。",
         )
         return False

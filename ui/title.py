@@ -59,6 +59,24 @@ class CustomTitleBar(QWidget):
         self.pin_button = QPushButton("📌")
         self.pin_button.setCheckable(True)
         self.pin_button.setObjectName("pinButton")
+        self.pin_button.setToolTip("置顶显示（始终浮于其它窗口之上）")
+        self.pin_button.setStyleSheet(
+            """
+            QPushButton#pinButton {
+                color: rgba(255, 255, 255, 0.45);
+                padding: 2px 8px;
+                border-radius: 6px;
+                background: rgba(255, 255, 255, 0.08);
+            }
+            QPushButton#pinButton:hover {
+                background: rgba(255, 255, 255, 0.16);
+            }
+            QPushButton#pinButton:checked {
+                color: white;
+                background: rgba(10, 132, 255, 0.55);
+            }
+            """
+        )
 
         # 设置按钮
         self.settings_button = QPushButton("⚙️")

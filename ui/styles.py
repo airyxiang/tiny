@@ -1,3 +1,5 @@
+from ui import tokens as _t
+
 # Window Styles
 WINDOW_STYLE = """
     QMainWindow {
@@ -348,4 +350,40 @@ RIGHT_BUTTON_MENU = """
     QMenu::item:disabled {
         color: #999;                /* 禁用项文字颜色 */
     }
+"""
+
+# Dark context menu that matches the floating panel (built from design tokens).
+CONTEXT_MENU_STYLE = f"""
+    QMenu {{
+        background-color: {_t.PANEL_BG};
+        border: 1px solid {_t.BORDER};
+        border-radius: {_t.RADIUS_MD}px;
+        padding: {_t.SPACE_XS}px;
+    }}
+    QMenu::item {{
+        padding: {_t.SPACE_SM}px {_t.SPACE_MD}px;
+        margin: 1px {_t.SPACE_XS}px;
+        border-radius: {_t.RADIUS_SM}px;
+        color: {_t.TEXT_PRIMARY};
+    }}
+    QMenu::item:selected {{
+        background-color: {_t.ACCENT_SELECTED};
+        color: white;
+    }}
+    QMenu::item:disabled {{
+        color: {_t.TEXT_MUTED};
+    }}
+    QMenu::separator {{
+        height: 1px;
+        background: {_t.BORDER};
+        margin: {_t.SPACE_XS}px {_t.SPACE_SM}px;
+    }}
+"""
+
+# Subtle placeholder text used for empty / no-result states.
+EMPTY_STATE_STYLE = f"""
+    color: {_t.TEXT_MUTED};
+    background: transparent;
+    border: none;
+    font-size: 13px;
 """

@@ -4,7 +4,7 @@ import os
 import re
 from typing import Optional
 
-from PyQt6.QtCore import Qt, QSize
+from PyQt6.QtCore import Qt, QSize, QEvent
 from PyQt6.QtGui import QIcon, QPixmap, QImage
 from PyQt6.QtWidgets import (
     QApplication,
@@ -16,6 +16,7 @@ from PyQt6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QStyle,
     QVBoxLayout,
     QWidget,
@@ -271,17 +272,34 @@ class CalculatorWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("calculator_root")
+
+        # 图片显示区域（包进可滚动容器，放大后可平移查看）。必须在 init_ui
+        # 之前创建，因为 init_ui 会把 image_scroll 加入布局。
+        self.image_label = QLabel()
+        self.image_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        self.image_scroll = QScrollArea()
+        self.image_scroll.setWidgetResizable(False)
+        self.image_scroll.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.image_scroll.setStyleSheet(SCROLL_STYLE)
+        self.image_scroll.setMinimumHeight(200)
+        self.image_scroll.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
+        )
+        self.image_scroll.setWidget(self.image_label)
+        self.image_scroll.hide()  # 默认隐藏图片区域
+        # Ctrl+滚轮缩放图片
+        self.image_scroll.viewport().installEventFilter(self)
+
+        # 图片缩放状态：原始全分辨率 pixmap 与当前缩放比例
+        self._image_pixmap: Optional[QPixmap] = None
+        self._image_scale: float = 1.0
+
         self.init_ui()
         # 获取剪贴板引用，但不再监听变化
         self.clipboard = QApplication.clipboard()
         # 移除这行，因为已经在main.py中设置了全局监听
         # self.clipboard.dataChanged.connect(self.on_clipboard_change)
-        
-        # 添加图片显示区域
-        self.image_label = QLabel()
-        self.image_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.image_label.setMinimumHeight(200)
-        self.image_label.hide()  # 默认隐藏图片标签
 
     def init_ui(self):
         root_layout = QVBoxLayout()
@@ -376,6 +394,7 @@ class CalculatorWidget(QWidget):
         self.file_preview_label.hide()
         text_layout.addWidget(self.file_preview_label)
         text_layout.addWidget(self.result_display)
+        text_layout.addWidget(self.image_scroll)
 
         # 创建按钮容器
         button_container = QWidget()
@@ -424,13 +443,37 @@ class CalculatorWidget(QWidget):
         trim_button.setToolTip("去除多余空白")
         trim_button.clicked.connect(self.trim_in_place)
 
+        # 图片缩放按钮（仅在预览图片时显示）
+        self.zoom_out_button = create_button("zoom-out")
+        self.zoom_out_button.setText("－")
+        self.zoom_out_button.setIcon(QIcon())
+        self.zoom_out_button.setToolTip("缩小")
+        self.zoom_out_button.clicked.connect(self.zoom_out_image)
+
+        self.zoom_reset_button = create_button("zoom-fit-best")
+        self.zoom_reset_button.setText("⊡")
+        self.zoom_reset_button.setIcon(QIcon())
+        self.zoom_reset_button.setToolTip("还原（适应窗口）")
+        self.zoom_reset_button.clicked.connect(self.reset_image_zoom)
+
+        self.zoom_in_button = create_button("zoom-in")
+        self.zoom_in_button.setText("＋")
+        self.zoom_in_button.setIcon(QIcon())
+        self.zoom_in_button.setToolTip("放大")
+        self.zoom_in_button.clicked.connect(self.zoom_in_image)
+
         # 添加按钮到按钮容器
         button_layout.addWidget(wrap_button)
         button_layout.addWidget(json_button)
         button_layout.addWidget(json_min_button)
         button_layout.addWidget(trim_button)
+        button_layout.addWidget(self.zoom_out_button)
+        button_layout.addWidget(self.zoom_reset_button)
+        button_layout.addWidget(self.zoom_in_button)
         button_layout.addWidget(copy_button)
         button_layout.addWidget(clear_button)
+
+        self._set_zoom_controls_visible(False)
 
         # 将文本框和按钮容器添加到主容器
         input_layout.addWidget(text_container)
@@ -497,7 +540,7 @@ class CalculatorWidget(QWidget):
                 self.result_display.setReadOnly(False)
                 self.result_display.setPlainText(text)
                 self.result_display.show()
-                self.image_label.hide()
+                self._hide_image()
                 self.on_clipboard_change(text)  # 处理进制转换等
             elif self.clipboard.mimeData().hasImage():
                 self.result_display.setReadOnly(False)
@@ -519,7 +562,7 @@ class CalculatorWidget(QWidget):
                     self.result_display.setReadOnly(False)
                     self.result_display.setPlainText("无法显示图片内容")
                     self.result_display.show()
-                    self.image_label.hide()
+                    self._hide_image()
                     self.on_clipboard_change("")
             elif content_type in {"file-promise", "url"}:
                 paths = _extract_file_paths_from_clipboard_text(content)
@@ -546,57 +589,115 @@ class CalculatorWidget(QWidget):
                     self.result_display.setReadOnly(True)
                     self.result_display.setPlainText("\n\n".join(entries))
                     self.result_display.show()
-                    self.image_label.hide()
+                    self._hide_image()
                     self.on_clipboard_change("")
                 else:
                     self.result_display.setReadOnly(False)
                     self.result_display.setPlainText(content)
                     self.result_display.show()
-                    self.image_label.hide()
+                    self._hide_image()
                     self.on_clipboard_change(content)
             else:
                 # 显示文本内容
                 self.result_display.setReadOnly(False)
                 self.result_display.setPlainText(content)
                 self.result_display.show()
-                self.image_label.hide()
+                self._hide_image()
                 # 尝试进行进制转换等
                 self.on_clipboard_change(content)
 
     def display_image(self, pixmap):
-        """显示图片"""
+        """显示图片，并启用放大 / 缩小 / 还原。"""
         if isinstance(pixmap, QImage):
             pixmap = QPixmap.fromImage(pixmap)
-            
-        # 调整图片大小以适应显示区域
-        max_width = self.result_display.width()
-        max_height = self.result_display.height()
-        
-        if pixmap.width() > max_width or pixmap.height() > max_height:
-            pixmap = pixmap.scaled(max_width, max_height, 
-                                  Qt.AspectRatioMode.KeepAspectRatio, 
-                                  Qt.TransformationMode.SmoothTransformation)
-        
-        # 显示图片
-        self.image_label.setPixmap(pixmap)
-        self.image_label.show()
+        if pixmap is None or pixmap.isNull():
+            return
+
+        # 缓存原始全分辨率图，缩放始终基于它，避免反复缩放导致画质损失。
+        self._image_pixmap = pixmap
         self.result_display.hide()
-        
-        # 确保图片标签已添加到布局中并设置正确的大小策略
-        if self.image_label.parent() is None:
-            # 找到result_display的父容器
-            parent_widget = self.result_display.parentWidget()
-            if parent_widget and parent_widget.layout():
-                # 设置图片标签的大小策略与文本编辑器相同
-                self.image_label.setSizePolicy(self.result_display.sizePolicy())
-                # 设置图片标签的最小/最大尺寸与文本编辑器相同
-                self.image_label.setMinimumSize(self.result_display.minimumSize())
-                self.image_label.setMaximumSize(self.result_display.maximumSize())
-                # 将图片标签添加到布局中
-                parent_widget.layout().addWidget(self.image_label)
-        
-        # 确保图片标签与文本编辑器使用相同的几何布局
-        self.image_label.setGeometry(self.result_display.geometry())
+        self.file_preview_label.hide()
+        self.image_scroll.show()
+        self._set_zoom_controls_visible(True)
+        self._image_scale = self._fit_scale()
+        self._render_image()
+
+    def _fit_scale(self) -> float:
+        """适应窗口的缩放比例（不放大超过原始尺寸）。"""
+        if self._image_pixmap is None:
+            return 1.0
+        area = self.image_scroll.viewport().size()
+        avail_w = area.width() or self.result_display.width() or 400
+        avail_h = area.height() or self.result_display.height() or 240
+        pw = self._image_pixmap.width() or 1
+        ph = self._image_pixmap.height() or 1
+        scale = min(avail_w / pw, avail_h / ph)
+        if scale <= 0:
+            return 1.0
+        return min(scale, 1.0)
+
+    def _render_image(self) -> None:
+        if self._image_pixmap is None:
+            return
+        pw = max(1, int(self._image_pixmap.width() * self._image_scale))
+        ph = max(1, int(self._image_pixmap.height() * self._image_scale))
+        scaled = self._image_pixmap.scaled(
+            pw,
+            ph,
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        self.image_label.setPixmap(scaled)
+        self.image_label.resize(scaled.size())
+        pct = int(round(self._image_scale * 100))
+        self.zoom_reset_button.setToolTip(f"还原（适应窗口）· 当前 {pct}%")
+
+    def _apply_zoom(self, scale: float) -> None:
+        if self._image_pixmap is None:
+            return
+        self._image_scale = max(0.05, min(8.0, scale))
+        self._render_image()
+
+    def zoom_in_image(self) -> None:
+        self._apply_zoom(self._image_scale * 1.25)
+
+    def zoom_out_image(self) -> None:
+        self._apply_zoom(self._image_scale / 1.25)
+
+    def reset_image_zoom(self) -> None:
+        if self._image_pixmap is None:
+            return
+        self._image_scale = self._fit_scale()
+        self._render_image()
+
+    def _set_zoom_controls_visible(self, visible: bool) -> None:
+        for button in (
+            self.zoom_out_button,
+            self.zoom_reset_button,
+            self.zoom_in_button,
+        ):
+            button.setVisible(visible)
+
+    def _hide_image(self) -> None:
+        """切换到文本/文件预览时收起图片区域与缩放控件。"""
+        self.image_scroll.hide()
+        self._set_zoom_controls_visible(False)
+        self._image_pixmap = None
+
+    def eventFilter(self, obj, event):
+        if (
+            obj is self.image_scroll.viewport()
+            and event.type() == QEvent.Type.Wheel
+            and self._image_pixmap is not None
+            and event.modifiers() & Qt.KeyboardModifier.ControlModifier
+        ):
+            delta = event.angleDelta().y()
+            if delta > 0:
+                self.zoom_in_image()
+            elif delta < 0:
+                self.zoom_out_image()
+            return True
+        return super().eventFilter(obj, event)
 
     def on_clipboard_change(self, text=None):
         if text is None:

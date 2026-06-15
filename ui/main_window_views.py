@@ -204,6 +204,9 @@ class MainWindowViewsMixin:
             "update_list: rendering %d items",
             len(clipboard_items),
         )
+        if not clipboard_items:
+            self._add_empty_state_item()
+            return
         icon_provider = QFileIconProvider()
         preview_max_chars = 300 if self._clipboard_view_mode == "cards" else 900
         preview_max_lines = 4 if self._clipboard_view_mode == "cards" else 3
@@ -302,6 +305,41 @@ class MainWindowViewsMixin:
 
             list_item.setData(Qt.ItemDataRole.UserRole, item.id)
             self.list_widget.addItem(list_item)
+
+    def _add_empty_state_item(self) -> None:
+        """Render a friendly placeholder when the list has nothing to show.
+
+        Distinguishes "no history yet" from "search returned nothing". The row is
+        non-selectable and carries no item id, so keyboard quick-select, Enter and
+        the context menu all treat it as inert.
+        """
+        active_search = ""
+        try:
+            if self._minimal_mode and self.minimal_search_input is not None:
+                active_search = self.minimal_search_input.text().strip()
+            elif self.search_input is not None:
+                active_search = self.search_input.text().strip()
+        except Exception:
+            active_search = ""
+
+        message = (
+            "未找到匹配项，试试其它关键词"
+            if active_search
+            else "暂无剪贴板记录，复制内容后会自动出现在这里"
+        )
+
+        placeholder = QListWidgetItem()
+        placeholder.setData(ROLE_SUBTITLE, message)
+        placeholder.setData(ROLE_BADGE, "")
+        placeholder.setData(ROLE_PINNED, 0)
+        placeholder.setData(ROLE_VIEW_MODE, self._clipboard_view_mode)
+        placeholder.setData(Qt.ItemDataRole.UserRole, None)
+        # Light translucent card so the dark delegate text stays legible.
+        placeholder.setBackground(QBrush(QColor(236, 239, 241, 150)))
+        placeholder.setFlags(Qt.ItemFlag.NoItemFlags)
+        base_width = 320 if self._clipboard_view_mode == "list" else 220
+        placeholder.setSizeHint(QSize(base_width, 72))
+        self.list_widget.addItem(placeholder)
 
     def _maybe_load_more_history(self, value: int) -> None:
         """Pull in older history when the user scrolls near the bottom.

@@ -26,6 +26,8 @@ if _IS_DARWIN:
         # NSStatusWindowLevel = 25; defined here to avoid importing
         # NSStatusBar (which requires a running NSApp).
         NS_STATUS_WINDOW_LEVEL = 25
+        # NSNormalWindowLevel = 0 (default level; can be covered by other apps).
+        NS_NORMAL_WINDOW_LEVEL = 0
         # NSApplicationActivationPolicyAccessory = 1
         NS_APP_POLICY_ACCESSORY = 1
         # NSApplicationActivateIgnoringOtherApps = 1 << 1 = 2
@@ -40,6 +42,16 @@ else:
 
 def _ns_window_from_qt(widget):
     """Return the NSWindow backing a QWidget, or None if not available."""
+    # Only the real Cocoa QPA backs winId() with a genuine NSView. Under other
+    # platforms (e.g. "offscreen" in tests) the pointer is not an NSView and
+    # wrapping it via pyobjc would crash, so bail out early.
+    try:
+        from PyQt6.QtGui import QGuiApplication
+
+        if QGuiApplication.platformName() != "cocoa":
+            return None
+    except Exception:
+        return None
     view_ptr = int(widget.winId())
     if not view_ptr:
         return None
@@ -151,6 +163,64 @@ def raise_window_above_panel(widget, level: Optional[int] = None) -> bool:
         return True
     except Exception:
         logger.exception("Failed to raise window above panel via pyobjc")
+        return False
+
+
+def set_window_level_pinned(widget, pinned: bool) -> bool:
+    """Toggle a window's always-on-top behaviour without recreating it.
+
+    Pinned -> NSStatusWindowLevel (floats above normal windows); unpinned ->
+    NSNormalWindowLevel (other apps' windows can cover it). Changing the NSWindow
+    level in place avoids the native-window rebuild (and visible flicker) that
+    toggling Qt's WindowStaysOnTopHint causes on macOS.
+    """
+    if not _IS_DARWIN or not _PYOBJC_AVAILABLE:
+        return False
+    window = _ns_window_from_qt(widget)
+    if window is None:
+        return False
+    try:
+        window.setLevel_(
+            NS_STATUS_WINDOW_LEVEL if pinned else NS_NORMAL_WINDOW_LEVEL
+        )
+        return True
+    except Exception:
+        logger.exception("Failed to set window pin level via pyobjc")
+        return False
+
+
+def capture_frontmost_app():
+    """Return the currently frontmost application, or None.
+
+    Captured right before our panel takes key focus so we can hand focus back to
+    the user's original app when pasting. The returned object is an
+    NSRunningApplication; callers should treat it as an opaque token.
+    """
+    if not _IS_DARWIN or not _PYOBJC_AVAILABLE:
+        return None
+    try:
+        app = NSWorkspace.sharedWorkspace().frontmostApplication()
+        # Don't capture ourselves (e.g. when the panel was already frontmost).
+        if app is not None and app.processIdentifier() == NSApp.processIdentifier():
+            return None
+        return app
+    except Exception:
+        logger.exception("Failed to capture frontmost application")
+        return None
+
+
+def restore_app_focus(app) -> bool:
+    """Reactivate a previously captured frontmost application.
+
+    Used before sending a synthetic paste keystroke so the paste lands in the
+    user's original app rather than nowhere.
+    """
+    if app is None or not _IS_DARWIN or not _PYOBJC_AVAILABLE:
+        return False
+    try:
+        return bool(app.activateWithOptions_(NS_APP_ACTIVATE_IGNORING_OTHER_APPS))
+    except Exception:
+        logger.exception("Failed to restore application focus")
         return False
 
 

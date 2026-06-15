@@ -241,9 +241,11 @@ class DraggableListWidget(QListWidget):
 class ClipboardItemDelegate(QStyledItemDelegate):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._radius = 6.0
+        from ui import tokens
+
+        self._radius = float(tokens.RADIUS_SM)
         self._margin = 2.0
-        self._selection_color = QColor("#0A84FF")
+        self._selection_color = QColor(tokens.ACCENT)
         self._text_color = QColor("#1f1f1f")
         self._subtitle_color = QColor("#4A4A4A")
         self._badge_bg = QColor(0, 0, 0, 25)

@@ -56,7 +56,8 @@ class ClipboardGUI(QMainWindow):
         self._normal_size_before_minimal: tuple[int, int] | None = None
         self.init_ui()
         self.old_pos = None
-        self.is_top = False
+        self.is_top = clipboard_manager.window_pinned
+        self._frontmost_app = None
         self.global_hotkey = None
 
         self.setWindowFlags(

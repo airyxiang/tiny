@@ -38,6 +38,33 @@ def _ensure_global_hotkey_is_alive(
         )
 
 
+def _maybe_show_onboarding(db: DB, window, show_hotkey: str) -> None:
+    """Show a localized, one-time welcome / permissions guide on first launch."""
+    try:
+        if db.get_setting("onboarding_shown"):
+            return
+    except Exception:
+        logging.exception("Failed to read onboarding flag; skipping guide")
+        return
+
+    QMessageBox.information(
+        window,
+        "欢迎使用 DevBox",
+        "DevBox 是一个常驻菜单栏的剪贴板与开发者小工具，没有 Dock 图标。\n\n"
+        f"• 按 {show_hotkey} 随时唤出 / 收起面板\n"
+        "• 列表里按 1–9 数字键可快速选用对应条目，Esc 收起面板\n"
+        "• 右键条目可“以纯文本复制/粘贴”、JSON 美化/压缩、去除多余空白\n\n"
+        "为正常使用全局热键与自动粘贴，请在“系统设置 → 隐私与安全性”中授予：\n"
+        "辅助功能、输入监控（用于热键与模拟粘贴）。\n"
+        "剪贴板内容仅保存在本机，敏感内容会自动本地加密。",
+    )
+
+    try:
+        db.set_setting("onboarding_shown", "1")
+    except Exception:
+        logging.exception("Failed to persist onboarding flag")
+
+
 def main():
     paths = get_app_paths()
     configure_logging(paths.log_path)
@@ -63,7 +90,8 @@ def main():
     clipboard_manager = ClipboardManager(max_items=max_items)
     window = ClipboardGUI(clipboard_manager)
     # window.setOpacity(1)
-    window.toggle_window_top()
+    # Pin state is restored from settings and applied in showEvent (see
+    # _apply_pin_level); no need to force always-on-top at startup.
 
     # 确保即使窗口隐藏也能继续监听剪贴板
     window.setAttribute(Qt.WidgetAttribute.WA_QuitOnClose, False)
@@ -101,17 +129,17 @@ def main():
             show_hotkey,
             result.error,
         )
-        normalized = result.normalized_shortcut or "<unknown>"
+        normalized = result.normalized_shortcut or "未知"
         QMessageBox.warning(
             window,
-            "Hotkey registration failed",
-            "Global hotkey could not be registered.\n\n"
-            f"Shortcut: {show_hotkey}\n"
-            f"Normalized: {normalized}\n"
-            f"Error: {result.error}\n\n"
-            "On macOS, grant permissions in:\n"
-            "System Settings → Privacy & Security → Accessibility\n"
-            "and possibly Input Monitoring.",
+            "全局热键注册失败",
+            "无法注册全局热键，仍可通过菜单栏图标打开面板。\n\n"
+            f"快捷键：{show_hotkey}\n"
+            f"解析结果：{normalized}\n"
+            f"错误信息：{result.error}\n\n"
+            "在 macOS 上，请前往以下位置授予权限：\n"
+            "系统设置 → 隐私与安全性 → 辅助功能，\n"
+            "如仍无效，请同时开启“输入监控”。",
         )
 
     window.global_hotkey = global_hotkey
@@ -123,6 +151,8 @@ def main():
         lambda: _ensure_global_hotkey_is_alive(global_hotkey, show_hotkey)
     )
     hotkey_watchdog.start()
+
+    _maybe_show_onboarding(db, window, show_hotkey)
 
     window.show()
     try:

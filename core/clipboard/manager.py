@@ -39,8 +39,10 @@ class ClipboardManager(QObject):
         self._last_sensitive_active: Optional[bool] = None
         self._paste_on_enter: bool = True
         self._shift_enter_plain: bool = True
+        self._window_pinned: bool = True
         self._load_sensitive_settings()
         self._load_paste_on_enter_setting()
+        self._load_window_pinned_setting()
         self._clipboard_change_scheduled = False
         self._clipboard_change_in_progress = False
         self._clipboard_change_needs_rerun = False
@@ -450,6 +452,18 @@ class ClipboardManager(QObject):
         self.db.set_setting(
             "shift_enter_plain", "1" if self._shift_enter_plain else "0"
         )
+
+    def _load_window_pinned_setting(self) -> None:
+        val = self.db.get_setting("window_pinned")
+        self._window_pinned = (val != "0") if val is not None else True
+
+    def set_window_pinned(self, pinned: bool) -> None:
+        self._window_pinned = bool(pinned)
+        self.db.set_setting("window_pinned", "1" if self._window_pinned else "0")
+
+    @property
+    def window_pinned(self) -> bool:
+        return self._window_pinned
 
     @property
     def paste_on_enter(self) -> bool:

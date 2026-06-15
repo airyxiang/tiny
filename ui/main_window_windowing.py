@@ -4,11 +4,12 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QListWidgetItem, QMainWindow
 
 from .panel_setup_macos import (
+    capture_frontmost_app,
     configure_floating_panel,
     is_supported as panel_supported,
     make_key_window,
+    set_window_level_pinned,
 )
-from .styles import TITLE_BAR_STYLE
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +49,10 @@ class MainWindowWindowingMixin:
     def showEvent(self, event):
         QMainWindow.showEvent(self, event)
         self._ensure_floating_panel_configured()
+        # configure_floating_panel forces the status level; re-apply the user's
+        # pin choice so an unpinned panel doesn't get silently re-pinned.
+        self._apply_pin_level()
+        self._sync_pin_button()
         self._apply_pending_clipboard_refresh()
         self.focus_search()
 
@@ -73,6 +78,9 @@ class MainWindowWindowingMixin:
         self.hide()
 
     def show_and_activate(self):
+        # Capture the user's current app BEFORE we take key focus, so paste can
+        # hand focus back to it later (see restore_app_focus in the paste path).
+        self._frontmost_app = capture_frontmost_app()
         self.show()
         self.setWindowState(
             self.windowState() & ~Qt.WindowState.WindowMinimized
@@ -102,12 +110,28 @@ class MainWindowWindowingMixin:
 
     def toggle_window_top(self):
         self.is_top = not self.is_top
-        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, self.is_top)
-        self.setAttribute(Qt.WidgetAttribute.WA_AlwaysStackOnTop, self.is_top)
-        self.title_bar.pin_button.setChecked(self.is_top)
-        self.title_bar.pin_button.setStyleSheet(TITLE_BAR_STYLE)
-        self.show()
-        self.raise_()
+        self.clipboard_manager.set_window_pinned(self.is_top)
+        if panel_supported():
+            # In-place NSWindow level change: no native rebuild, no flicker.
+            set_window_level_pinned(self, self.is_top)
+        else:
+            self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, self.is_top)
+            self.setAttribute(Qt.WidgetAttribute.WA_AlwaysStackOnTop, self.is_top)
+            if self.isVisible():
+                self.show()
+        self._sync_pin_button()
+
+    def _apply_pin_level(self) -> None:
+        if panel_supported():
+            set_window_level_pinned(self, self.is_top)
+
+    def _sync_pin_button(self) -> None:
+        pin_button = getattr(getattr(self, "title_bar", None), "pin_button", None)
+        if pin_button is None:
+            return
+        pin_button.blockSignals(True)
+        pin_button.setChecked(self.is_top)
+        pin_button.blockSignals(False)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:

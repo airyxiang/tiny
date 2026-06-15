@@ -7,6 +7,8 @@ from core.clipboard.image_payload import decode_image_payload_to_pixmap
 from pynput.keyboard import Controller, Key
 
 from .main_window_views import _extract_local_paths
+from .panel_setup_macos import restore_app_focus
+from .styles import CONTEXT_MENU_STYLE
 
 logger = logging.getLogger(__name__)
 
@@ -131,7 +133,27 @@ class MainWindowClipboardActionsMixin:
         if clipboard_item is None:
             return
 
+        self._dispatch_paste()
+
+    def paste_from_favorite(self, item):
+        clipboard_item = self.copy_item_to_clipboard(
+            item,
+            self.clipboard_manager.favorite_items,
+        )
+        if clipboard_item is None:
+            return
+
+        self._dispatch_paste()
+
+    def _dispatch_paste(self) -> None:
+        """Hide the panel, hand focus back to the user's app, then paste.
+
+        Restoring the previously-frontmost application (captured in
+        show_and_activate) ensures the synthetic Cmd+V lands in that app rather
+        than nowhere. The short delay lets the activation settle first.
+        """
         self.hideToBackground()
+        restore_app_focus(getattr(self, "_frontmost_app", None))
         QTimer.singleShot(80, self._send_paste_keystroke)
 
     def copy_from_favorite(self, item):
@@ -158,6 +180,7 @@ class MainWindowClipboardActionsMixin:
 
         is_textual = clip_item.content_type in self._TEXTUAL_TYPES
         menu = QMenu(self.list_widget)
+        menu.setStyleSheet(CONTEXT_MENU_STYLE)
         act_copy_plain = menu.addAction("以纯文本复制")
         act_paste_plain = menu.addAction("以纯文本粘贴")
         act_copy_plain.setEnabled(is_textual)
@@ -190,8 +213,7 @@ class MainWindowClipboardActionsMixin:
 
     def paste_item_as_plain_text(self, clip_item) -> None:
         self._set_clipboard_text(clip_item.content or "", capture=False)
-        self.hideToBackground()
-        QTimer.singleShot(80, self._send_paste_keystroke)
+        self._dispatch_paste()
 
     def _set_clipboard_text(self, text: str, *, capture: bool) -> None:
         """Put plain text on the clipboard.

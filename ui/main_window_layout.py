@@ -242,6 +242,7 @@ class MainWindowLayoutMixin:
 
         self.favorites_list = FavoritesList(self.clipboard_manager, self)
         self.favorites_list.setStyleSheet(FAVORITES_STYLE)
+        self.favorites_list.installEventFilter(self)
         self.favorites_list.itemClicked.connect(self.show_favorite_content)
         self.favorites_list.itemDoubleClicked.connect(self.copy_from_favorite)
         favorites_section_layout.addWidget(self.favorites_list)
