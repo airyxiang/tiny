@@ -15,6 +15,8 @@ from core.logging_utils import (
     install_crash_handlers,
     install_qt_message_handler,
 )
+from core.services.container import build_service_container
+from core.services.settings import SettingsService
 from ui.main_window import ClipboardGUI
 from ui.panel_setup_macos import (
     install_dialog_raiser,
@@ -38,10 +40,14 @@ def _ensure_global_hotkey_is_alive(
         )
 
 
-def _maybe_show_onboarding(db: DB, window, show_hotkey: str) -> None:
+def _maybe_show_onboarding(
+    settings: SettingsService,
+    window,
+    show_hotkey: str,
+) -> None:
     """Show a localized, one-time welcome / permissions guide on first launch."""
     try:
-        if db.get_setting("onboarding_shown"):
+        if settings.onboarding_shown:
             return
     except Exception:
         logging.exception("Failed to read onboarding flag; skipping guide")
@@ -60,7 +66,7 @@ def _maybe_show_onboarding(db: DB, window, show_hotkey: str) -> None:
     )
 
     try:
-        db.set_setting("onboarding_shown", "1")
+        settings.mark_onboarding_shown()
     except Exception:
         logging.exception("Failed to persist onboarding flag")
 
@@ -81,14 +87,12 @@ def main():
     install_dialog_raiser(app)
 
     db = DB()
-    stored_max_items = db.get_setting("max_items")
-    max_items = int(stored_max_items) if stored_max_items else 100
-
-    stored_hotkey = db.get_setting("show_hotkey")
+    services = build_service_container(db)
+    stored_hotkey = services.settings.show_hotkey
     show_hotkey = stored_hotkey or SHOW
 
-    clipboard_manager = ClipboardManager(max_items=max_items)
-    window = ClipboardGUI(clipboard_manager)
+    clipboard_manager = ClipboardManager(services=services)
+    window = ClipboardGUI(clipboard_manager, services.mfa)
     # window.setOpacity(1)
     # Pin state is restored from settings and applied in showEvent (see
     # _apply_pin_level); no need to force always-on-top at startup.
@@ -144,6 +148,7 @@ def main():
 
     window.global_hotkey = global_hotkey
     app.aboutToQuit.connect(window.unregister_global_hotkey)
+    app.aboutToQuit.connect(db.close)
 
     hotkey_watchdog = QTimer(window)
     hotkey_watchdog.setInterval(30_000)
@@ -152,7 +157,7 @@ def main():
     )
     hotkey_watchdog.start()
 
-    _maybe_show_onboarding(db, window, show_hotkey)
+    _maybe_show_onboarding(services.settings, window, show_hotkey)
 
     window.show()
     try:

@@ -78,13 +78,7 @@ class MainWindowClipboardActionsMixin:
         item_id = item.data(Qt.ItemDataRole.UserRole)
         for clipboard_item in self.clipboard_manager.items:
             if clipboard_item.id == item_id:
-                content = clipboard_item.content
-                if clipboard_item.content_type == "image" and not content:
-                    content = self.clipboard_manager.get_image_payload(item_id) or ""
-                self.calculator.update_from_clipboard(
-                    content,
-                    clipboard_item.content_type,
-                )
+                self._show_detail_item(clipboard_item)
                 break
 
     def show_favorite_content(self, item: QListWidgetItem):
@@ -92,11 +86,41 @@ class MainWindowClipboardActionsMixin:
         item_id = item.data(Qt.ItemDataRole.UserRole)
         for favorite_item in self.clipboard_manager.favorite_items:
             if favorite_item.id == item_id:
-                self.calculator.update_from_clipboard(
-                    favorite_item.content,
-                    favorite_item.content_type,
-                )
+                self._show_detail_item(favorite_item)
                 break
+
+    def _show_detail_item(self, detail_item) -> bool:
+        """Show an item in the detail panel unless display protection hides it."""
+        if self.clipboard_manager.is_panel_hidden(detail_item):
+            self._clear_detail_preview()
+            return False
+
+        content = detail_item.content
+        if detail_item.content_type == "image" and not content:
+            content = (
+                self.clipboard_manager.get_image_payload(detail_item.id)
+                or ""
+            )
+        self.calculator.update_from_clipboard(
+            content,
+            detail_item.content_type,
+        )
+        self._detail_item = detail_item
+        return True
+
+    def _clear_detail_preview(self) -> None:
+        """Clear every detail/conversion field without exposing hidden content."""
+        self._detail_item = None
+        self.calculator.update_from_clipboard("", "text")
+
+    def _refresh_detail_visibility(self) -> None:
+        """Clear the current detail if updated rules now hide its item."""
+        detail_item = self._detail_item
+        if (
+            detail_item is not None
+            and self.clipboard_manager.is_panel_hidden(detail_item)
+        ):
+            self._clear_detail_preview()
 
     def show_copy_success_toast(self):
         """异步显示复制成功的提示"""

@@ -67,6 +67,20 @@ def test_favorites_lifecycle(db):
     assert db.load_favorites() == []
 
 
+def test_legacy_string_favorite_tag_is_normalized_to_list(db):
+    with db._lock, db._conn as conn:
+        conn.execute(
+            """
+            INSERT INTO favorite_items
+            (content, content_type, timestamp, tags, pinned, encrypted)
+            VALUES ('legacy-favorite', 'text', '2024-01-01T00:00:00',
+                    '"legacy"', 0, 0)
+            """
+        )
+
+    assert db.load_favorites()[0].tags == ["legacy"]
+
+
 def test_two_factor_codes(db):
     db.add_code("github", "JBSWY3DPEHPK3PXP", "GitHub")
     db.add_code("aws", "JBSWY3DPEHPK3PXP", "AWS")
@@ -173,10 +187,12 @@ def test_image_favorite_keeps_payload_inline(db):
 
 def test_feature_flags_defaults_and_override(db):
     from core.clipboard.manager import ClipboardManager
+    from core.repositories.sqlite import SQLiteSettingsRepository
+    from core.services.settings import SettingsService
 
-    # Construct without __init__ (which needs Qt/clipboard); only db is used.
+    # Construct without __init__ (which needs Qt/clipboard); only settings are used.
     mgr = ClipboardManager.__new__(ClipboardManager)
-    mgr.db = db
+    mgr.settings_service = SettingsService(SQLiteSettingsRepository(db))
 
     assert mgr.is_feature_enabled("calculator") is False  # off by default
     assert mgr.is_feature_enabled("mfa") is True
@@ -190,14 +206,14 @@ def test_feature_flags_defaults_and_override(db):
 
 def test_shift_enter_plain_setting_roundtrip(db):
     from core.clipboard.manager import ClipboardManager
+    from core.repositories.sqlite import SQLiteSettingsRepository
+    from core.services.settings import SettingsService
 
     mgr = ClipboardManager.__new__(ClipboardManager)
-    mgr.db = db
-    mgr._load_paste_on_enter_setting()
+    mgr.settings_service = SettingsService(SQLiteSettingsRepository(db))
     assert mgr.shift_enter_plain is True  # default on
 
     mgr.set_shift_enter_plain(False)
-    mgr._load_paste_on_enter_setting()
     assert mgr.shift_enter_plain is False
 
 

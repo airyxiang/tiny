@@ -30,10 +30,7 @@ class MainWindowWindowingMixin:
         if self._minimal_mode or pending_item is None:
             return
         try:
-            self.calculator.update_from_clipboard(
-                pending_item.content,
-                pending_item.content_type,
-            )
+            self._show_detail_item(pending_item)
         except Exception:
             logger.exception("Failed to update calculator from pending clipboard item")
 
@@ -189,7 +186,7 @@ class MainWindowWindowingMixin:
         for item in favorite_items:
             if item.tags:
                 favorite_item = QListWidgetItem()
-                display_text = f" {item.tags} "
+                display_text = f" {' / '.join(item.tags)} "
                 favorite_item.setText(display_text)
                 favorite_item.setData(Qt.ItemDataRole.UserRole, item.id)
                 self.favorites_list.addItem(favorite_item)

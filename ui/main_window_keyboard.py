@@ -20,9 +20,18 @@ class MainWindowKeyboardMixin:
             if event.key() == Qt.Key.Key_Up:
                 self._focus_favorites()
                 return True
+            if (
+                self._minimal_mode
+                and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+            ):
+                self._activate_first_candidate(event)
+                return True
             if event.key() == Qt.Key.Key_Escape:
-                # First Esc clears a non-empty search; a second Esc hides the panel.
-                if obj.text():
+                if self._minimal_mode:
+                    self.hideToBackground()
+                elif obj.text():
+                    # In regular mode the first Esc clears a non-empty search;
+                    # a second Esc hides the panel.
                     obj.clear()
                 else:
                     self.hideToBackground()
@@ -83,6 +92,26 @@ class MainWindowKeyboardMixin:
             if first is not None and first.data(Qt.ItemDataRole.UserRole) is not None:
                 self.list_widget.setCurrentRow(0)
 
+    def _activate_first_candidate(self, event) -> None:
+        """Activate the selected or first result directly from minimal search."""
+        if self.list_widget is None or self.list_widget.count() == 0:
+            return
+
+        current_item = self.list_widget.currentItem()
+        if (
+            current_item is None
+            or current_item.data(Qt.ItemDataRole.UserRole) is None
+        ):
+            current_item = self.list_widget.item(0)
+            if (
+                current_item is None
+                or current_item.data(Qt.ItemDataRole.UserRole) is None
+            ):
+                return
+            self.list_widget.setCurrentItem(current_item)
+
+        self._activate_current_clipboard_item(event)
+
     def _focus_favorites(self) -> None:
         favorites_list = getattr(self, "favorites_list", None)
         if (
@@ -100,6 +129,12 @@ class MainWindowKeyboardMixin:
         if current_item is None or current_item.data(Qt.ItemDataRole.UserRole) is None:
             return
         shift = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+        if self._minimal_mode:
+            if shift:
+                self.copy_from_clipboard_items_quick(current_item)
+            else:
+                self.paste_from_clipboard_items(current_item)
+            return
         if (
             shift
             and self.clipboard_manager.shift_enter_plain

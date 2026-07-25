@@ -2,7 +2,6 @@ from PyQt6.QtCore import Qt, QSize
 from PyQt6.QtWidgets import (
     QCheckBox,
     QFrame,
-    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -186,12 +185,25 @@ class MainWindowLayoutMixin:
         mfa_section_layout = QVBoxLayout(self.mfa_section)
         mfa_section_layout.setContentsMargins(0, 0, 0, 0)
 
-        mfa_label = QLabel("MFA")
-        mfa_label.setStyleSheet("color: white;")
-
         mfa_header_layout = QHBoxLayout()
         mfa_header_layout.setContentsMargins(0, 0, 0, 0)
-        mfa_header_layout.addWidget(mfa_label)
+
+        self.mfa_expanded = False
+        self.mfa_toggle_button = QPushButton()
+        self.mfa_toggle_button.setCheckable(True)
+        self.mfa_toggle_button.setChecked(False)
+        self.mfa_toggle_button.setStyleSheet(
+            """
+            QPushButton {
+                color: white;
+                background: transparent;
+                border: none;
+                text-align: left;
+            }
+            """
+        )
+        self.mfa_toggle_button.toggled.connect(self.toggle_mfa_dropdown)
+        mfa_header_layout.addWidget(self.mfa_toggle_button)
 
         self.add_mfa_button = QPushButton("+")
         self.add_mfa_button.setStyleSheet(
@@ -218,11 +230,13 @@ class MainWindowLayoutMixin:
         scroll_area.setWidgetResizable(True)
         scroll_area.setFrameShape(QFrame.Shape.NoFrame)
         scroll_area.setStyleSheet(SCROLL_STYLE + MFA_STYLE)
+        scroll_area.setVisible(False)
+        self.mfa_scroll_area = scroll_area
 
         self.mfa_displays = {}
         self.mfa_list = QWidget()
         self.mfa_list.setStyleSheet("background: transparent; border: none;")
-        mfa_list_layout = QGridLayout()
+        mfa_list_layout = QVBoxLayout()
         mfa_list_layout.setContentsMargins(8, 8, 8, 8)
         mfa_list_layout.setSpacing(10)
         self.mfa_list.setLayout(mfa_list_layout)

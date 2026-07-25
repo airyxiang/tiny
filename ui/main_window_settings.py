@@ -7,10 +7,14 @@ from PyQt6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFormLayout,
+    QHBoxLayout,
+    QLabel,
     QLineEdit,
     QMessageBox,
     QPlainTextEdit,
+    QPushButton,
     QSpinBox,
+    QWidget,
 )
 
 from configuration.hotkey import SHOW
@@ -19,6 +23,38 @@ from core.hotkey import GlobalHotkey
 from .styles import DIALOG_STYLE
 
 logger = logging.getLogger(__name__)
+
+
+def _build_sensitive_keywords_editor(
+    keywords: list[str],
+) -> tuple[QWidget, QPlainTextEdit]:
+    """Build a collapsed editor that does not reveal keywords by default."""
+    editor = QPlainTextEdit()
+    editor.setPlaceholderText("每行一个关键词（不区分大小写）")
+    editor.setFixedHeight(96)
+    editor.setPlainText("\n".join(keywords))
+    editor.setVisible(False)
+
+    header = QWidget()
+    header_layout = QHBoxLayout(header)
+    header_layout.setContentsMargins(0, 0, 0, 0)
+
+    count = len(keywords)
+    summary = QLabel("未配置" if count == 0 else f"已配置 {count} 个")
+    toggle = QPushButton("编辑")
+    toggle.setCheckable(True)
+
+    def set_editor_visible(checked: bool) -> None:
+        editor.setVisible(checked)
+        toggle.setText("收起" if checked else "编辑")
+        if checked:
+            editor.setFocus()
+
+    toggle.toggled.connect(set_editor_visible)
+    header_layout.addWidget(summary)
+    header_layout.addStretch()
+    header_layout.addWidget(toggle)
+    return header, editor
 
 
 class MainWindowSettingsMixin:
@@ -30,11 +66,12 @@ class MainWindowSettingsMixin:
         QShortcut(QKeySequence.StandardKey.Close, dialog, dialog.reject)
 
         layout = QFormLayout(dialog)
+        settings = self.clipboard_manager.settings_service
 
         hotkey_input = QLineEdit()
         hotkey_input.setPlaceholderText("例如：ctrl+alt+cmd+i")
 
-        stored_hotkey = self.clipboard_manager.db.get_setting("show_hotkey")
+        stored_hotkey = settings.show_hotkey
         if stored_hotkey:
             hotkey_input.setText(stored_hotkey)
         else:
@@ -44,18 +81,18 @@ class MainWindowSettingsMixin:
         max_items_input.setRange(10, 1000)
         max_items_input.setValue(self.clipboard_manager.max_items)
 
-        stored_max_items = self.clipboard_manager.db.get_setting("max_items")
-        if stored_max_items:
-            max_items_input.setValue(int(stored_max_items))
+        stored_max_items = settings.max_items
+        if stored_max_items is not None:
+            max_items_input.setValue(stored_max_items)
 
         layout.addRow("唤起快捷键:", hotkey_input)
         layout.addRow("最大记录数:", max_items_input)
 
-        sensitive_keywords_input = QPlainTextEdit()
-        sensitive_keywords_input.setPlaceholderText("每行一个关键词（不区分大小写）")
-        sensitive_keywords_input.setFixedHeight(96)
-        sensitive_keywords_input.setPlainText(
-            "\n".join(self.clipboard_manager.sensitive_keywords)
+        (
+            sensitive_keywords_header,
+            sensitive_keywords_input,
+        ) = _build_sensitive_keywords_editor(
+            self.clipboard_manager.sensitive_keywords
         )
 
         sensitive_panel_hidden_input = QCheckBox("命中后从候选区隐藏")
@@ -79,7 +116,8 @@ class MainWindowSettingsMixin:
                 sensitive_corner_input.setCurrentIndex(i)
                 break
 
-        layout.addRow("敏感词:", sensitive_keywords_input)
+        layout.addRow("敏感词:", sensitive_keywords_header)
+        layout.addRow("", sensitive_keywords_input)
         layout.addRow("", sensitive_panel_hidden_input)
         layout.addRow("", sensitive_indicator_enabled_input)
         layout.addRow("悬浮位置:", sensitive_corner_input)
@@ -152,11 +190,12 @@ class MainWindowSettingsMixin:
                 indicator_corner=new_corner,
             )
             self.refresh_views()
+            self._refresh_detail_visibility()
 
         max_items_saved = False
-        if stored_max_items is None or new_max_items != int(stored_max_items):
+        if stored_max_items is None or new_max_items != stored_max_items:
             self.clipboard_manager.set_max_items(new_max_items)
-            self.clipboard_manager.db.set_setting("max_items", str(new_max_items))
+            settings.max_items = new_max_items
             max_items_saved = True
 
         if stored_hotkey is None:
@@ -167,7 +206,7 @@ class MainWindowSettingsMixin:
         if new_hotkey != stored_hotkey:
             hotkey_updated = self._apply_global_hotkey(new_hotkey)
             if hotkey_updated:
-                self.clipboard_manager.db.set_setting("show_hotkey", new_hotkey)
+                settings.show_hotkey = new_hotkey
                 hotkey_saved = True
             else:
                 hotkey_failed = True

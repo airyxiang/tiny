@@ -32,3 +32,24 @@ def test_unicode_roundtrip(enc_key):
 def test_distinct_tokens_for_same_plaintext(enc_key):
     # Fernet embeds a random IV/timestamp, so ciphertexts differ.
     assert crypto.encrypt("repeat") != crypto.encrypt("repeat")
+
+
+def test_existing_fallback_key_is_used_without_keyring(
+    tmp_path,
+    monkeypatch,
+):
+    key_path = tmp_path / "enc.key"
+    key_path.write_bytes(Fernet.generate_key())
+    monkeypatch.delenv("CLIP_PANEL_ENC_KEY", raising=False)
+    monkeypatch.setattr(crypto, "_fallback_key_path", lambda: key_path)
+
+    def fail_if_keyring_is_read():
+        raise AssertionError("Keychain must not be read when enc.key exists")
+
+    monkeypatch.setattr(crypto, "_key_from_keyring", fail_if_keyring_is_read)
+    crypto.reset()
+    try:
+        token = crypto.encrypt("fallback-secret")
+        assert crypto.decrypt(token) == "fallback-secret"
+    finally:
+        crypto.reset()

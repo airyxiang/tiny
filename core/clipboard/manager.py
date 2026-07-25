@@ -1,18 +1,24 @@
 import base64
 import hashlib
-import json as _json
 import logging
 import platform
-from datetime import datetime
 from typing import Optional
 
 from PyQt6.QtCore import QObject, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QImage
 from PyQt6.QtWidgets import QApplication, QMessageBox
 
+from app.constants import (
+    CONTENT_TYPE_FILE,
+    CONTENT_TYPE_IMAGE,
+    CONTENT_TYPE_TEXT,
+    CONTENT_TYPE_URL,
+    DEFAULT_MAX_ITEMS,
+    FEATURE_NAMES,
+)
 from core.clipboard.image_payload import encode_raw_rgba_image_payload
 from core.database import ClipboardItem, DB
-from core.security import crypto
+from core.services.container import ServiceContainer, build_service_container
 
 logger = logging.getLogger(__name__)
 
@@ -21,28 +27,29 @@ class ClipboardManager(QObject):
     content_changed = pyqtSignal(object)
     sensitive_state_changed = pyqtSignal(bool, str)
 
-    _SENSITIVE_TEXT_TYPES = frozenset({"text", "url", "file-promise"})
-    _SENSITIVE_CORNERS = frozenset(
-        {"top-left", "top-right", "bottom-left", "bottom-right"}
-    )
+    FEATURES = FEATURE_NAMES
 
-    def __init__(self, max_items=100):
+    def __init__(
+        self,
+        max_items: int = DEFAULT_MAX_ITEMS,
+        *,
+        services: Optional[ServiceContainer] = None,
+        db: Optional[DB] = None,
+    ):
         super().__init__()
-        self.max_items = max_items
-        self.items = []
-        self.favorite_items = []
-        self.db = DB()
-        self._sensitive_patterns: list[str] = []
-        self._sensitive_panel_hidden: bool = True
-        self._sensitive_indicator_enabled: bool = True
-        self._sensitive_indicator_corner: str = "bottom-right"
+        if services is None:
+            database = db if db is not None else DB()
+            services = build_service_container(
+                database,
+                max_items=max_items,
+            )
+        self.services = services
+        self.db = services.db
+        self.history_service = services.history
+        self.settings_service = services.settings
+        self.sensitive_service = services.sensitive
+        self.mfa_service = services.mfa
         self._last_sensitive_active: Optional[bool] = None
-        self._paste_on_enter: bool = True
-        self._shift_enter_plain: bool = True
-        self._window_pinned: bool = True
-        self._load_sensitive_settings()
-        self._load_paste_on_enter_setting()
-        self._load_window_pinned_setting()
         self._clipboard_change_scheduled = False
         self._clipboard_change_in_progress = False
         self._clipboard_change_needs_rerun = False
@@ -71,7 +78,6 @@ class ClipboardManager(QObject):
 
         self.clipboard.dataChanged.connect(self._schedule_clipboard_change)
         self._start_clipboard_polling()
-        self._load_from_db()
         self._encrypt_existing_sensitive()
 
     def _schedule_clipboard_change(self) -> None:
@@ -259,12 +265,12 @@ class ClipboardManager(QObject):
                         if local_paths:
                             item = ClipboardItem(
                                 content="\n".join(local_paths),
-                                content_type="file-promise",
+                                content_type=CONTENT_TYPE_FILE,
                             )
                         elif remote_urls and not mime_data.hasImage():
                             item = ClipboardItem(
                                 content="\n".join(remote_urls),
-                                content_type="url",
+                                content_type=CONTENT_TYPE_URL,
                             )
 
                 if item is None and mime_data.hasImage():
@@ -273,7 +279,10 @@ class ClipboardManager(QObject):
                         encoded = self._encode_clipboard_image_from_qimage()
                     if encoded:
                         self._image_retry_attempts = 0
-                        item = ClipboardItem(content=encoded, content_type="image")
+                        item = ClipboardItem(
+                            content=encoded,
+                            content_type=CONTENT_TYPE_IMAGE,
+                        )
                     else:
                         if self._schedule_image_retry():
                             return
@@ -287,7 +296,10 @@ class ClipboardManager(QObject):
                     self._image_retry_attempts = 0
                     content = mime_data.text()
                     if content and content.strip():
-                        item = ClipboardItem(content=content, content_type="text")
+                        item = ClipboardItem(
+                            content=content,
+                            content_type=CONTENT_TYPE_TEXT,
+                        )
                 elif item is not None:
                     self._image_retry_attempts = 0
             except Exception:
@@ -302,34 +314,16 @@ class ClipboardManager(QObject):
                 item.content_type,
                 len(item.content or ""),
             )
-            # Hash the captured payload now (while we still hold it in memory) so
-            # dedup keeps working for images even though their content is loaded
-            # lazily and is empty on in-memory items afterwards.
-            item.content_hash = self._hash_content(item.content)
-            for existing in self.items:
-                if existing.content_type != item.content_type:
-                    continue
-                existing_hash = self._effective_hash(existing)
-                if existing_hash is None or existing_hash != item.content_hash:
-                    continue
-                existing.timestamp = datetime.now()
-                existing.content_hash = existing_hash
-                self._update_in_db(existing)
-                self.items.remove(existing)
-                self.items.insert(0, existing)
-                self.content_changed.emit(existing)
-                return
-
-            self._apply_encryption_flag(item)
             try:
-                item.id = self._save_to_db(item)
+                recorded_item, _created = self.history_service.record(
+                    item,
+                    prepare_new=self._apply_encryption_flag,
+                )
             except Exception:
                 logger.exception("Failed to persist clipboard item")
                 return
 
-            self.items.insert(0, item)
-            self._trim_items_to_limit()
-            self.content_changed.emit(item)
+            self.content_changed.emit(recorded_item)
         finally:
             self._clipboard_change_in_progress = False
             if self._clipboard_change_needs_rerun:
@@ -338,26 +332,7 @@ class ClipboardManager(QObject):
             self._reevaluate_sensitive_state()
 
     def _load_sensitive_settings(self) -> None:
-        raw = self.db.get_setting("sensitive_keywords") or "[]"
-        try:
-            data = _json.loads(raw)
-            self._sensitive_patterns = [
-                s.strip() for s in data if isinstance(s, str) and s.strip()
-            ]
-        except Exception:
-            logger.warning("Failed to parse sensitive_keywords; resetting to empty")
-            self._sensitive_patterns = []
-
-        val = self.db.get_setting("sensitive_panel_hidden")
-        self._sensitive_panel_hidden = (val != "0") if val is not None else True
-
-        val = self.db.get_setting("sensitive_indicator_enabled")
-        self._sensitive_indicator_enabled = (val != "0") if val is not None else True
-
-        val = self.db.get_setting("sensitive_indicator_corner")
-        self._sensitive_indicator_corner = (
-            val if val in self._SENSITIVE_CORNERS else "bottom-right"
-        )
+        self.sensitive_service.reload()
 
     def reload_sensitive_settings(self) -> None:
         self._load_sensitive_settings()
@@ -366,36 +341,13 @@ class ClipboardManager(QObject):
         self._reevaluate_sensitive_state()
 
     def _apply_encryption_flag(self, item) -> None:
-        """Mark sensitive text-like items so they are encrypted at rest."""
-        should = (
-            item.content_type in self._SENSITIVE_TEXT_TYPES
-            and self._is_sensitive(item.content or "")
-        )
-        if should and not crypto.is_available():
-            logger.warning(
-                "Sensitive clipboard item could not be encrypted "
-                "(crypto unavailable); storing without encryption."
-            )
-            item.encrypted = False
-            return
-        item.encrypted = should
+        self.sensitive_service.apply_encryption_flag(item)
 
     def _encrypt_existing_sensitive(self) -> None:
-        """Encrypt any pre-existing plaintext rows that now match keywords."""
-        if not self._sensitive_patterns or not crypto.is_available():
-            return
-        for item in self.items:
-            if (
-                not item.encrypted
-                and item.content_type in self._SENSITIVE_TEXT_TYPES
-                and self._is_sensitive(item.content or "")
-            ):
-                item.encrypted = True
-                try:
-                    self._update_in_db(item)
-                except Exception:
-                    logger.exception("Failed to encrypt existing sensitive item")
-                    item.encrypted = False
+        self.sensitive_service.encrypt_existing(
+            self.items,
+            self.history_service.update,
+        )
 
     def save_sensitive_settings(
         self,
@@ -404,106 +356,76 @@ class ClipboardManager(QObject):
         indicator_enabled: bool,
         indicator_corner: str,
     ) -> None:
-        cleaned = [s.strip() for s in keywords if isinstance(s, str) and s.strip()]
-        self.db.set_setting("sensitive_keywords", _json.dumps(cleaned, ensure_ascii=False))
-        self.db.set_setting("sensitive_panel_hidden", "1" if panel_hidden else "0")
-        self.db.set_setting(
-            "sensitive_indicator_enabled", "1" if indicator_enabled else "0"
+        self.sensitive_service.save_settings(
+            keywords=keywords,
+            panel_hidden=panel_hidden,
+            indicator_enabled=indicator_enabled,
+            indicator_corner=indicator_corner,
         )
-        corner = (
-            indicator_corner
-            if indicator_corner in self._SENSITIVE_CORNERS
-            else "bottom-right"
-        )
-        self.db.set_setting("sensitive_indicator_corner", corner)
-        self.reload_sensitive_settings()
-
-    # Optional UI modules that can be turned off ("module trimming").
-    FEATURES = ("calculator", "mfa", "favorites")
-    # The developer-conversion panel ("calculator") is off by default: macOS
-    # Spotlight already covers arithmetic, and it is the heaviest module. Power
-    # users can re-enable it in settings.
-    _FEATURE_DEFAULTS = {"calculator": False, "mfa": True, "favorites": True}
+        self._last_sensitive_active = None
+        self._encrypt_existing_sensitive()
+        self._reevaluate_sensitive_state()
 
     def is_feature_enabled(self, name: str) -> bool:
-        """Whether an optional UI module is enabled."""
-        val = self.db.get_setting(f"feature_{name}")
-        if val is None:
-            return self._FEATURE_DEFAULTS.get(name, True)
-        return val != "0"
+        return self.settings_service.is_feature_enabled(name)
 
     def set_feature_enabled(self, name: str, enabled: bool) -> None:
-        if name not in self.FEATURES:
-            return
-        self.db.set_setting(f"feature_{name}", "1" if enabled else "0")
-
-    def _load_paste_on_enter_setting(self) -> None:
-        val = self.db.get_setting("paste_on_enter")
-        self._paste_on_enter = (val != "0") if val is not None else True
-        val = self.db.get_setting("shift_enter_plain")
-        self._shift_enter_plain = (val != "0") if val is not None else True
+        self.settings_service.set_feature_enabled(name, enabled)
 
     def set_paste_on_enter(self, enabled: bool) -> None:
-        self._paste_on_enter = bool(enabled)
-        self.db.set_setting("paste_on_enter", "1" if self._paste_on_enter else "0")
+        self.settings_service.paste_on_enter = bool(enabled)
 
     def set_shift_enter_plain(self, enabled: bool) -> None:
-        self._shift_enter_plain = bool(enabled)
-        self.db.set_setting(
-            "shift_enter_plain", "1" if self._shift_enter_plain else "0"
-        )
-
-    def _load_window_pinned_setting(self) -> None:
-        val = self.db.get_setting("window_pinned")
-        self._window_pinned = (val != "0") if val is not None else True
+        self.settings_service.shift_enter_plain = bool(enabled)
 
     def set_window_pinned(self, pinned: bool) -> None:
-        self._window_pinned = bool(pinned)
-        self.db.set_setting("window_pinned", "1" if self._window_pinned else "0")
+        self.settings_service.window_pinned = bool(pinned)
+
+    @property
+    def max_items(self) -> int:
+        return self.history_service.max_items
+
+    @property
+    def items(self) -> list[ClipboardItem]:
+        return self.history_service.items
+
+    @property
+    def favorite_items(self) -> list[ClipboardItem]:
+        return self.history_service.favorite_items
 
     @property
     def window_pinned(self) -> bool:
-        return self._window_pinned
+        return self.settings_service.window_pinned
 
     @property
     def paste_on_enter(self) -> bool:
-        return self._paste_on_enter
+        return self.settings_service.paste_on_enter
 
     @property
     def shift_enter_plain(self) -> bool:
-        return self._shift_enter_plain
+        return self.settings_service.shift_enter_plain
 
     @property
     def sensitive_keywords(self) -> list[str]:
-        return list(self._sensitive_patterns)
+        return self.sensitive_service.keywords
 
     @property
     def sensitive_panel_hidden(self) -> bool:
-        return self._sensitive_panel_hidden
+        return self.sensitive_service.panel_hidden
 
     @property
     def sensitive_indicator_enabled(self) -> bool:
-        return self._sensitive_indicator_enabled
+        return self.sensitive_service.indicator_enabled
 
     @property
     def sensitive_indicator_corner(self) -> str:
-        return self._sensitive_indicator_corner
+        return self.sensitive_service.indicator_corner
 
     def _is_sensitive(self, text: Optional[str]) -> bool:
-        if not text or not self._sensitive_patterns:
-            return False
-        lo = text.lower()
-        for pat in self._sensitive_patterns:
-            if pat.lower() in lo:
-                return True
-        return False
+        return self.sensitive_service.is_sensitive(text)
 
     def is_panel_hidden(self, item) -> bool:
-        if not self._sensitive_panel_hidden:
-            return False
-        if item.content_type not in self._SENSITIVE_TEXT_TYPES:
-            return False
-        return self._is_sensitive(item.content or "")
+        return self.sensitive_service.is_panel_hidden(item)
 
     def _read_current_clipboard_text(self) -> str:
         try:
@@ -531,125 +453,39 @@ class ClipboardManager(QObject):
         self._last_sensitive_active = active
         self.sensitive_state_changed.emit(active, text if active else "")
 
-    @staticmethod
-    def _hash_content(content: Optional[str]) -> str:
-        return hashlib.sha256((content or "").encode("utf-8")).hexdigest()
-
-    def _effective_hash(self, item) -> Optional[str]:
-        """Hash usable for dedup, even for legacy rows without a stored hash.
-
-        Image items hold no in-memory content, so they can only be matched via a
-        previously stored hash; legacy images (hash unset) simply won't dedup.
-        """
-        if item.content_hash:
-            return item.content_hash
-        if item.content_type == "image":
-            return None
-        return self._hash_content(item.content)
-
     def get_image_payload(self, item_id) -> Optional[str]:
-        """Lazily fetch an image item's payload string from the blob table."""
-        return self.db.get_image_payload(item_id)
+        return self.history_service.get_image_payload(item_id)
 
     def _load_from_db(self):
-        """Load the most recent page of clipboard history into memory.
-
-        Only up to ``max_items`` rows are loaded; older history stays on disk and
-        can be pulled in on demand via :meth:`load_more`. This keeps startup cheap
-        even when the database holds a very large history.
-        """
-        self.items = self.db.load_items(limit=self.max_items)
-        self.favorite_items = self.db.load_favorites()
+        self.history_service.reload()
 
     def load_more(self, count: Optional[int] = None) -> int:
-        """Append the next page of older history; returns how many were added."""
-        count = count or self.max_items
-        existing_ids = {it.id for it in self.items}
-        more = self.db.load_items(limit=count, offset=len(self.items))
-        added = [it for it in more if it.id not in existing_ids]
-        self.items.extend(added)
-        return len(added)
+        return self.history_service.load_more(count)
 
     def has_more_items(self) -> bool:
-        """Whether more history exists on disk than is currently loaded."""
         try:
-            return self.db.count_items() > len(self.items)
+            return self.history_service.has_more_items()
         except Exception:
             logger.exception("Failed to count clipboard items")
             return False
 
-    def _save_to_db(self, item):
-        """保存新的剪贴板内容到数据库"""
-        return self.db.save_item(item)
-
-    def _update_in_db(self, item):
-        """更新数据库中的剪贴板内容"""
-        self.db.update_item(item)
-
-    def _remove_from_db(self, item_id):
-        """从数据库中删除剪贴板内容"""
-        self.db.remove_item(item_id)
-
-    def _trim_items_to_limit(self) -> None:
-        while len(self.items) > self.max_items:
-            removable_index = None
-            for index in range(len(self.items) - 1, -1, -1):
-                if not self.items[index].pinned:
-                    removable_index = index
-                    break
-
-            if removable_index is None:
-                return
-
-            removable_item = self.items.pop(removable_index)
-            self._remove_from_db(removable_item.id)
-
     def set_max_items(self, max_items: int) -> None:
-        self.max_items = max_items
-        self._trim_items_to_limit()
+        self.history_service.set_max_items(max_items)
 
     def search(self, query, tags=None):
-        results = []
-        for item in self.items:
-            content = item.content.lower()
-            if query.lower() in content:
-                if tags:
-                    if any(tag in item.tags for tag in tags):
-                        results.append(item)
-                else:
-                    results.append(item)
-        return results
+        return self.history_service.search(query, tags)
 
     def pin_item(self, item_id):
-        for item in self.items:
-            if item.id == item_id:
-                item.pinned = True
-                self._update_in_db(item)
-                break
+        self.history_service.pin_item(item_id)
 
     def touch_item(self, item_id: int) -> Optional[ClipboardItem]:
-        for index, item in enumerate(self.items):
-            if item.id != item_id:
-                continue
-
-            item.timestamp = datetime.now()
-            self._update_in_db(item)
-
-            self.items.pop(index)
-            pinned_count = sum(1 for current in self.items if current.pinned)
-            if item.pinned:
-                self.items.insert(0, item)
-            else:
-                self.items.insert(pinned_count, item)
-            return item
-        return None
+        return self.history_service.touch_item(item_id)
 
     def add_favorite(self, item_id, tag):
         """添加收藏项"""
         if not tag or len(tag) > 20:
             return
-        self.db.save_favorite(item_id, tag)
-        self._load_from_db()
+        self.history_service.add_favorite(item_id, [tag])
 
     def _check_macos_permissions(self):
         """检查 macOS 剪贴板权限"""
@@ -668,9 +504,7 @@ class ClipboardManager(QObject):
     # 暂时用不到
     def remove_favorite_by_id(self, item_id):
         """通过标签删除收藏项"""
-        self.db.remove_favorite(item_id)
-        # 更新内存中的数据
-        self._load_from_db()
+        self.history_service.remove_favorite(item_id)
 
     def update_favorite_tag(self, item_id, new_tag):
         """更新收藏标签
@@ -678,8 +512,7 @@ class ClipboardManager(QObject):
             item_id: 要更新的项目ID
             new_tag: 新的标签内容
         """
-        self.db.update_favorite_tag_by_id(item_id, new_tag)
-        self._load_from_db()
+        self.history_service.update_favorite_tags(item_id, [new_tag])
 
     def add_mfa_code(self, name, secret, issuer):
-        self.db.add_code(name, secret, issuer)
+        return self.mfa_service.add_secret(name, secret, issuer)

@@ -1,12 +1,12 @@
 """At-rest encryption for sensitive clipboard content.
 
 Uses Fernet (AES-128-CBC + HMAC-SHA256) from the ``cryptography`` package.
-The symmetric key is stored in the macOS Keychain via ``keyring`` so it never
-sits next to the database file. Resolution order for the key:
+The symmetric key is stored in the macOS Keychain via ``keyring`` when
+available. Resolution order for the key:
 
 1. ``CLIP_PANEL_ENC_KEY`` environment variable (tests / power users)
-2. macOS Keychain (service ``DevBox``)
-3. A ``0600`` file in the data directory (fallback when keyring is unavailable)
+2. An existing ``0600`` fallback file in the data directory
+3. macOS Keychain (service ``DevBox``)
 
 If none exist a fresh key is generated and persisted (keyring first, file
 otherwise). All heavy imports are lazy so the rest of the app keeps working
@@ -64,10 +64,6 @@ def _get_or_create_key() -> bytes:
     if env:
         return env.encode("ascii")
 
-    existing = _key_from_keyring()
-    if existing:
-        return existing.encode("ascii")
-
     path = _fallback_key_path()
     if path.exists():
         try:
@@ -76,6 +72,10 @@ def _get_or_create_key() -> bytes:
                 return data
         except OSError:
             logger.exception("Failed to read fallback key file")
+
+    existing = _key_from_keyring()
+    if existing:
+        return existing.encode("ascii")
 
     from cryptography.fernet import Fernet
 

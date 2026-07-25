@@ -94,11 +94,25 @@ class DB:
     @staticmethod
     def _encode_content(item) -> str:
         """Return the content to persist, encrypting it for sensitive items."""
-        if getattr(item, "encrypted", False):
+        if item.encrypted:
             from core.security import crypto
 
             return crypto.encrypt(item.content or "")
         return item.content
+
+    @staticmethod
+    def _decode_tags(tags: Optional[str]) -> list[str]:
+        if not tags:
+            return []
+        decoded = json.loads(tags)
+        if isinstance(decoded, str):
+            return [decoded]
+        if isinstance(decoded, list) and all(
+            isinstance(tag, str)
+            for tag in decoded
+        ):
+            return decoded
+        raise ValueError("Stored tags must be a string or a list of strings")
 
     @staticmethod
     def _decode_content(content, encrypted) -> str:
@@ -310,7 +324,7 @@ class DB:
                     content=content,
                     content_type=row[2],
                     timestamp=datetime.fromisoformat(row[3]),
-                    tags=json.loads(row[4]) if row[4] else [],
+                    tags=self._decode_tags(row[4]),
                     pinned=bool(row[5]),
                     encrypted=encrypted,
                     content_hash=row[7],
@@ -391,7 +405,7 @@ class DB:
             conn.execute("DELETE FROM clipboard_items WHERE id=?", (item_id,))
             conn.execute("DELETE FROM clipboard_blobs WHERE item_id=?", (item_id,))
 
-    def save_favorite(self, item_id, tag):
+    def save_favorite(self, item_id: int, tags: list[str]) -> None:
         with self._lock, self._conn as conn:
             row = conn.execute(
                 """
@@ -424,7 +438,7 @@ class DB:
                     content,
                     content_type,
                     timestamp,
-                    json.dumps(tag),
+                    json.dumps(tags),
                     pinned,
                     encrypted,
                     content_hash,
@@ -447,7 +461,7 @@ class DB:
                     content=self._decode_content(row[1], encrypted),
                     content_type=row[2],
                     timestamp=datetime.fromisoformat(row[3]),
-                    tags=json.loads(row[4]) if row[4] else [],
+                    tags=self._decode_tags(row[4]),
                     pinned=bool(row[5]),
                     encrypted=encrypted,
                     content_hash=row[7],
@@ -462,14 +476,18 @@ class DB:
                 WHERE id = ?
             """, (item_id,))
 
-    def update_favorite_tag_by_id(self, item_id, new_tag):
+    def update_favorite_tag_by_id(
+        self,
+        item_id: int,
+        tags: list[str],
+    ) -> None:
         """更新收藏标签"""
         with self._lock, self._conn as conn:
             conn.execute("""
                 UPDATE favorite_items
                 SET tags = ?
                 WHERE id = ?
-            """, (json.dumps(new_tag), item_id))
+            """, (json.dumps(tags), item_id))
 
     def save_code(self, code: TwoFactorSecret):
         with self._lock, self._conn as conn:

@@ -35,9 +35,10 @@ _FEATURE_MIXINS = (
 
 
 class ClipboardGUI(QMainWindow):
-    def __init__(self, clipboard_manager):
+    def __init__(self, clipboard_manager, mfa_service):
         super().__init__()
         self.clipboard_manager = clipboard_manager
+        self.mfa_service = mfa_service
         self.clipboard_manager.content_changed.connect(self._on_clipboard_item_changed)
         self.clipboard_manager.sensitive_state_changed.connect(
             self._on_sensitive_state_changed
@@ -46,6 +47,7 @@ class ClipboardGUI(QMainWindow):
         self.sensitive_indicator = SensitiveIndicator()
         self._has_pending_clipboard_refresh = False
         self._pending_clipboard_item = None
+        self._detail_item = None
         self._clipboard_view_mode = "cards"
         self._saved_clipboard_view_mode = "cards"
         self._minimal_mode = False
@@ -95,6 +97,7 @@ class ClipboardGUI(QMainWindow):
         else:
             self.sensitive_indicator.hide()
         self.refresh_views()
+        self._refresh_detail_visibility()
 
     def _on_compare_requested(self, left_id: int, right_id: int) -> None:
         from .diff_dialog import DiffDialog
