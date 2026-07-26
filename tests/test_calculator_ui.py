@@ -110,7 +110,7 @@ def test_conversion_result_double_click_copies_without_clipboard_signal(
         widget.close()
 
 
-def test_user_edit_locks_editor_until_follow_mode_is_restored(
+def test_unlock_keeps_editor_until_next_source_update(
     monkeypatch,
 ):
     app = QApplication.instance() or QApplication([])
@@ -136,16 +136,20 @@ def test_user_edit_locks_editor_until_follow_mode_is_restored(
         assert widget.result_display.toPlainText() == "10x"
         assert widget.base_displays["Decimal"].text() == "255"
 
-        monkeypatch.setattr(
-            QMessageBox,
-            "question",
-            lambda *_args, **_kwargs: QMessageBox.StandardButton.Yes,
-        )
+        def fail_if_confirmation_is_shown(*_args, **_kwargs):
+            raise AssertionError("Unlocking the editor must not show a confirmation")
+
+        monkeypatch.setattr(QMessageBox, "question", fail_if_confirmation_is_shown)
         widget.editor_lock_button.click()
 
         assert widget.editor_lock_button.isChecked() is False
         assert widget.editor_lock_button.text() == "跟随"
-        assert widget.result_display.toPlainText() == "255"
+        assert widget.result_display.toPlainText() == "10x"
+
+        widget.update_from_clipboard("512", "text")
+
+        assert widget.editor_lock_button.isChecked() is False
+        assert widget.result_display.toPlainText() == "512"
     finally:
         widget.close()
 

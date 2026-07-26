@@ -1095,27 +1095,7 @@ class CalculatorWidget(QWidget):
             self._set_editor_locked(True)
             return
 
-        if self._editor_dirty:
-            answer = QMessageBox.question(
-                self,
-                "恢复跟随",
-                "恢复跟随后，当前编辑内容会被最新选中内容替换。是否继续？",
-                (
-                    QMessageBox.StandardButton.Yes
-                    | QMessageBox.StandardButton.No
-                ),
-                QMessageBox.StandardButton.No,
-            )
-            if answer != QMessageBox.StandardButton.Yes:
-                self._set_editor_locked(True)
-                return
-
         self._set_editor_locked(False)
-        self.update_from_clipboard(
-            self._last_source_content,
-            self._last_source_type,
-            force_editor=True,
-        )
 
     def open_in_external_editor(self) -> None:
         text = self.result_display.toPlainText()

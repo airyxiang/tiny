@@ -22,14 +22,23 @@ def _is_macos_process_trusted() -> Optional[bool]:
         return None
 
     try:
-        from Quartz import AXIsProcessTrusted
+        from HIServices import AXIsProcessTrusted
     except Exception:
+        logger.exception("Unable to load the macOS Accessibility trust API")
         return None
 
     try:
         return bool(AXIsProcessTrusted())
     except Exception:
+        logger.exception("Unable to check macOS Accessibility permission")
         return None
+
+
+def _macos_keyboard_event_mask(default_events: int) -> int:
+    """Exclude system/media events that require AppKit handling on macOS."""
+    from Quartz import CGEventMaskBit, NSSystemDefined
+
+    return default_events & ~CGEventMaskBit(NSSystemDefined)
 
 
 @dataclass
@@ -86,12 +95,8 @@ class GlobalHotkey(QObject):
         trusted = _is_macos_process_trusted()
         if trusted is False:
             logger.warning(
-                "macOS Accessibility permission missing; skipping global hotkey registration"
-            )
-            return HotkeyRegistrationResult(
-                False,
-                "Accessibility permission is required for global hotkeys on macOS.",
-                normalized_shortcut=normalized,
+                "macOS Accessibility permission missing; continuing with "
+                "the input-monitoring-only global hotkey listener"
             )
 
         try:
@@ -111,6 +116,18 @@ class GlobalHotkey(QObject):
 
             def _on_release(self, key, injected=None):  # type: ignore[override]
                 return super()._on_release(key, bool(injected))
+
+        if sys.platform == "darwin":
+            try:
+                _PatchedGlobalHotKeys._EVENTS = _macos_keyboard_event_mask(
+                    keyboard.Listener._EVENTS
+                )
+            except Exception as exc:
+                return HotkeyRegistrationResult(
+                    False,
+                    f"Unable to configure safe macOS keyboard events: {exc}",
+                    normalized_shortcut=normalized,
+                )
 
         try:
             self._listener = _PatchedGlobalHotKeys(
