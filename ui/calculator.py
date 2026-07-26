@@ -523,7 +523,7 @@ class CalculatorWidget(QWidget):
             button.setStyleSheet(EDITOR_TOOLBAR_BUTTON_STYLE)
             return button
 
-        self.editor_lock_button = QPushButton("跟随")
+        self.editor_lock_button = QPushButton("Follow")
         self.editor_lock_button.setObjectName("editorLockButton")
         self.editor_lock_button.setCheckable(True)
         self.editor_lock_button.setFixedHeight(22)
@@ -536,7 +536,7 @@ class CalculatorWidget(QWidget):
             self._on_editor_lock_button_clicked
         )
 
-        self.external_open_button = QPushButton("外部打开")
+        self.external_open_button = QPushButton("Open in")
         self.external_open_button.setFixedHeight(22)
         self.external_open_button.setMinimumWidth(72)
         self.external_open_button.setStyleSheet(
@@ -1079,7 +1079,7 @@ class CalculatorWidget(QWidget):
         try:
             self.editor_lock_button.setChecked(locked)
             self.editor_lock_button.setText(
-                "已锁定" if locked else "跟随"
+                "Locked" if locked else "Follow"
             )
             tooltip = (
                 "编辑区已锁定，不会被选中或复制的内容覆盖"

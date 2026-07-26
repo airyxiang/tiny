@@ -121,7 +121,7 @@ def test_unlock_keeps_editor_until_next_source_update(
         widget.update_from_clipboard("10", "text")
 
         assert widget.editor_lock_button.isChecked() is False
-        assert widget.editor_lock_button.text() == "跟随"
+        assert widget.editor_lock_button.text() == "Follow"
 
         cursor = widget.result_display.textCursor()
         cursor.movePosition(QTextCursor.MoveOperation.End)
@@ -143,7 +143,7 @@ def test_unlock_keeps_editor_until_next_source_update(
         widget.editor_lock_button.click()
 
         assert widget.editor_lock_button.isChecked() is False
-        assert widget.editor_lock_button.text() == "跟随"
+        assert widget.editor_lock_button.text() == "Follow"
         assert widget.result_display.toPlainText() == "10x"
 
         widget.update_from_clipboard("512", "text")
@@ -169,7 +169,7 @@ def test_forced_editor_clear_overrides_lock(monkeypatch):
 
         assert widget.result_display.toPlainText() == ""
         assert widget.editor_lock_button.isChecked() is False
-        assert widget.editor_lock_button.text() == "跟随"
+        assert widget.editor_lock_button.text() == "Follow"
     finally:
         widget.close()
 
