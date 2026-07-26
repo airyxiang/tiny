@@ -11,7 +11,6 @@ from PyQt6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMessageBox,
-    QProgressBar,
     QVBoxLayout,
     QWidget,
 )
@@ -40,7 +39,7 @@ class MainWindowMFAMixin:
                     widget.setParent(None)
                     widget.deleteLater()
         self.mfa_displays.clear()
-        self._sync_mfa_toggle_text()
+        self._sync_mfa_title()
 
         if not codes:
             empty_label = QLabel("暂无 2FA 条目")
@@ -48,6 +47,7 @@ class MainWindowMFAMixin:
                 "color: rgba(255, 255, 255, 0.55); padding: 8px;"
             )
             layout.addWidget(empty_label)
+            self._update_mfa_progress()
             return
 
         for code in codes:
@@ -64,19 +64,8 @@ class MainWindowMFAMixin:
             return
         self.update_mfa_codes()
 
-    def toggle_mfa_dropdown(self, checked=None):
-        self.mfa_expanded = bool(checked)
-        self.mfa_scroll_area.setVisible(self.mfa_expanded)
-        self._sync_mfa_toggle_text()
-
-    def _sync_mfa_toggle_text(self):
-        count = getattr(self, "_mfa_count", len(getattr(self, "mfa_displays", {})))
-        if self.mfa_expanded:
-            self.mfa_toggle_button.setText(f"▼ 2FA（{count}）")
-            self.mfa_toggle_button.setToolTip("点击收起并遮蔽 2FA 验证码")
-        else:
-            self.mfa_toggle_button.setText(f"▶ 2FA 已遮蔽（{count}）")
-            self.mfa_toggle_button.setToolTip("点击展开 2FA 验证码")
+    def _sync_mfa_title(self):
+        self.mfa_title_label.setText(f"2FA（{self._mfa_count}）")
 
     def _create_mfa_row(self, code) -> QWidget:
         row = QFrame()
@@ -113,48 +102,35 @@ class MainWindowMFAMixin:
         header_layout.addWidget(code_display)
         row_layout.addLayout(header_layout)
 
-        progress = QProgressBar()
-        progress.setRange(0, 30)
-        progress.setTextVisible(True)
-        progress.setFixedHeight(16)
-        row_layout.addWidget(progress)
-
         self.mfa_displays[code.id] = {
             "row": row,
             "name_label": name_label,
             "code_display": code_display,
-            "progress": progress,
         }
         return row
 
     def _update_mfa_progress(self):
-        if not getattr(self, "mfa_displays", None):
-            return
         elapsed = int(time.time()) % 30
         remaining = 30 - elapsed
         color = self._mfa_progress_color(remaining)
-        for display in self.mfa_displays.values():
-            progress = display.get("progress") if isinstance(display, dict) else None
-            if progress is None:
-                continue
-            progress.setValue(remaining)
-            progress.setFormat(f"剩余 {remaining}s")
-            progress.setStyleSheet(
-                f"""
-                QProgressBar {{
-                    background: rgba(255, 255, 255, 0.10);
-                    border: none;
-                    border-radius: 4px;
-                    color: rgba(255, 255, 255, 0.86);
-                    font-size: 10px;
-                    text-align: center;
-                }}
-                QProgressBar::chunk {{
-                    background: {color};
-                    border-radius: 4px;
-                }}
-                """
-            )
+        self.mfa_progress.setValue(remaining)
+        self.mfa_progress.setFormat(f"剩余 {remaining}s")
+        self.mfa_progress.setStyleSheet(
+            f"""
+            QProgressBar {{
+                background: rgba(255, 255, 255, 0.10);
+                border: none;
+                border-radius: 4px;
+                color: rgba(255, 255, 255, 0.86);
+                font-size: 10px;
+                text-align: center;
+            }}
+            QProgressBar::chunk {{
+                background: {color};
+                border-radius: 4px;
+            }}
+            """
+        )
 
     def _mfa_progress_color(self, remaining: int) -> str:
         if remaining <= 7:

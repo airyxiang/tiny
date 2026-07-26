@@ -5,6 +5,7 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QProgressBar,
     QPushButton,
     QScrollArea,
     QToolButton,
@@ -188,22 +189,17 @@ class MainWindowLayoutMixin:
         mfa_header_layout = QHBoxLayout()
         mfa_header_layout.setContentsMargins(0, 0, 0, 0)
 
-        self.mfa_expanded = False
-        self.mfa_toggle_button = QPushButton()
-        self.mfa_toggle_button.setCheckable(True)
-        self.mfa_toggle_button.setChecked(False)
-        self.mfa_toggle_button.setStyleSheet(
+        self.mfa_title_label = QLabel("2FA（0）")
+        self.mfa_title_label.setStyleSheet(
             """
-            QPushButton {
+            QLabel {
                 color: white;
                 background: transparent;
                 border: none;
-                text-align: left;
             }
             """
         )
-        self.mfa_toggle_button.toggled.connect(self.toggle_mfa_dropdown)
-        mfa_header_layout.addWidget(self.mfa_toggle_button)
+        mfa_header_layout.addWidget(self.mfa_title_label)
 
         self.add_mfa_button = QPushButton("+")
         self.add_mfa_button.setStyleSheet(
@@ -225,24 +221,36 @@ class MainWindowLayoutMixin:
         mfa_header_layout.addWidget(self.add_mfa_button)
         mfa_section_layout.addLayout(mfa_header_layout)
 
+        self.mfa_content_container = QFrame()
+        self.mfa_content_container.setObjectName("mfa_content_container")
+        self.mfa_content_container.setStyleSheet(SCROLL_STYLE + MFA_STYLE)
+        mfa_content_layout = QVBoxLayout(self.mfa_content_container)
+        mfa_content_layout.setContentsMargins(8, 8, 8, 8)
+        mfa_content_layout.setSpacing(8)
+
         scroll_area = QScrollArea()
         scroll_area.setObjectName("mfa_scroll_area")
         scroll_area.setWidgetResizable(True)
         scroll_area.setFrameShape(QFrame.Shape.NoFrame)
-        scroll_area.setStyleSheet(SCROLL_STYLE + MFA_STYLE)
-        scroll_area.setVisible(False)
         self.mfa_scroll_area = scroll_area
 
         self.mfa_displays = {}
         self.mfa_list = QWidget()
         self.mfa_list.setStyleSheet("background: transparent; border: none;")
         mfa_list_layout = QVBoxLayout()
-        mfa_list_layout.setContentsMargins(8, 8, 8, 8)
+        mfa_list_layout.setContentsMargins(0, 0, 0, 0)
         mfa_list_layout.setSpacing(10)
         self.mfa_list.setLayout(mfa_list_layout)
 
         scroll_area.setWidget(self.mfa_list)
-        mfa_section_layout.addWidget(scroll_area)
+        mfa_content_layout.addWidget(scroll_area)
+
+        self.mfa_progress = QProgressBar()
+        self.mfa_progress.setRange(0, 30)
+        self.mfa_progress.setTextVisible(True)
+        self.mfa_progress.setFixedHeight(16)
+        mfa_content_layout.addWidget(self.mfa_progress)
+        mfa_section_layout.addWidget(self.mfa_content_container)
         right_layout.addWidget(self.mfa_section)
 
         # Favorites module (toggleable via feature switch).

@@ -109,21 +109,21 @@ SCROLL_STYLE = """
 """
 
 MFA_STYLE = """
-    QScrollArea#mfa_scroll_area {
+    QFrame#mfa_content_container {
         background: rgba(255, 255, 255, 0.06);
         border: 1px solid rgba(255, 255, 255, 0.14);
         border-radius: 12px;
     }
-    QScrollArea#mfa_scroll_area QWidget {
+    QFrame#mfa_content_container QWidget {
         background: transparent;
         border: none;
     }
-    QScrollArea#mfa_scroll_area QLabel {
+    QFrame#mfa_content_container QLabel {
         color: rgba(255, 255, 255, 0.92);
         background: transparent;
         border: none;
     }
-    QScrollArea#mfa_scroll_area QLineEdit {
+    QFrame#mfa_content_container QLineEdit {
         background: rgba(0, 0, 0, 0.35);
         border: 1px solid rgba(255, 255, 255, 0.18);
         border-radius: 10px;
@@ -210,33 +210,60 @@ CONVERSION_STYLE = """
     color: #00ff00;
 """
 
+CONVERSION_SECTION_STYLE = f"""
+    QToolButton {{
+        background: {_t.SURFACE};
+        border: 1px solid {_t.BORDER};
+        border-radius: {_t.RADIUS_SM}px;
+        color: {_t.TEXT_PRIMARY};
+        font-weight: 600;
+        padding: {_t.SPACE_SM}px;
+        text-align: left;
+    }}
+    QToolButton:hover {{
+        background: {_t.SURFACE_HOVER};
+    }}
+"""
+
+EDITOR_TOOLBAR_BUTTON_STYLE = f"""
+    QPushButton {{
+        background: {_t.SURFACE};
+        border: 1px solid {_t.BORDER};
+        border-radius: {_t.RADIUS_SM}px;
+        color: {_t.TEXT_SECONDARY};
+        padding: 0px;
+    }}
+    QPushButton:hover {{
+        background: {_t.SURFACE_HOVER};
+        color: {_t.TEXT_PRIMARY};
+    }}
+    QPushButton:pressed {{
+        background: rgba(255, 255, 255, 0.18);
+        color: {_t.TEXT_PRIMARY};
+    }}
+    QPushButton:checked {{
+        background: rgba(10, 132, 255, 0.24);
+        border-color: rgba(10, 132, 255, 0.72);
+        color: {_t.TEXT_PRIMARY};
+    }}
+    QPushButton#editorLockButton:checked {{
+        background: rgba(255, 159, 10, 0.22);
+        border-color: rgba(255, 159, 10, 0.70);
+        color: rgba(255, 214, 153, 0.98);
+    }}
+    QPushButton:disabled {{
+        color: {_t.TEXT_MUTED};
+        background: rgba(255, 255, 255, 0.03);
+        border-color: rgba(255, 255, 255, 0.08);
+    }}
+"""
+
 INPUT_STYLE = """
     QWidget {
         background: transparent;
         border: none;
         border-radius: 0px;
         margin-top: 0px;
-    }
-"""
-
-SMALL_BUTTON_STYLE = """
-    QPushButton {
-        background: transparent;
-        border: none;
-        border-radius: 2px;
-        padding: 0px;
-        padding-right: 15px;
-        margin: 5px;
-        min-width: 15px;
-        min-height: 15px;
-        max-width: 15px;
-        max-height: 15px;
-    }
-    QPushButton:hover {
-        background: rgba(255, 255, 255, 30);
-    }
-    QPushButton:pressed {
-        background: rgba(255, 255, 255, 50);
     }
 """
 

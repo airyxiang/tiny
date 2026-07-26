@@ -1,8 +1,11 @@
 import hashlib
+import json
 import logging
 import os
 import re
-from typing import Optional
+import subprocess
+import tempfile
+from typing import Callable, Optional
 
 from PyQt6.QtCore import Qt, QSize, QEvent
 from PyQt6.QtGui import QIcon, QPixmap, QImage
@@ -13,17 +16,25 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
     QSizePolicy,
     QStyle,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from ui.editor import CodeEditor
-from ui.styles import CONVERSION_STYLE, INPUT_STYLE, SCROLL_STYLE, SMALL_BUTTON_STYLE
+from ui.styles import (
+    CONVERSION_SECTION_STYLE,
+    CONVERSION_STYLE,
+    EDITOR_TOOLBAR_BUTTON_STYLE,
+    INPUT_STYLE,
+    SCROLL_STYLE,
+)
 from core.clipboard.image_payload import decode_image_payload_to_pixmap
 from core.json_pretty import minify_json_tolerant, pretty_json_tolerant
 from core.text_clean import normalize_whitespace
@@ -33,6 +44,7 @@ logger = logging.getLogger(__name__)
 _BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 _BASE58_INDEX = {char: index for index, char in enumerate(_BASE58_ALPHABET)}
 _HEX_RE = re.compile(r"^[0-9a-fA-F]+$")
+_SUBETHAEDIT_APP_PATH = "/Applications/SubEthaEdit.app"
 
 
 def _sha256(data: bytes) -> bytes:
@@ -268,10 +280,88 @@ def _extract_file_paths_from_clipboard_text(text: str) -> list[str]:
     return paths
 
 
+class _CollapsibleConversionSection(QWidget):
+    def __init__(
+        self,
+        title: str,
+        fields: tuple[tuple[str, str], ...],
+        copy_callback: Callable[[str, str], None],
+        parent=None,
+    ):
+        super().__init__(parent)
+        self.display_keys = tuple(key for _, key in fields)
+        self.displays: dict[str, QLineEdit] = {}
+
+        section_layout = QVBoxLayout(self)
+        section_layout.setContentsMargins(0, 0, 0, 0)
+        section_layout.setSpacing(4)
+
+        self.toggle_button = QToolButton()
+        self.toggle_button.setText(title)
+        self.toggle_button.setCheckable(True)
+        self.toggle_button.setChecked(True)
+        self.toggle_button.setArrowType(Qt.ArrowType.DownArrow)
+        self.toggle_button.setToolButtonStyle(
+            Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+        )
+        self.toggle_button.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Fixed,
+        )
+        self.toggle_button.setStyleSheet(CONVERSION_SECTION_STYLE)
+        self.toggle_button.setToolTip(f"收起{title}")
+        section_layout.addWidget(self.toggle_button)
+
+        self.content_widget = QWidget()
+        content_layout = QGridLayout(self.content_widget)
+        content_layout.setContentsMargins(8, 4, 0, 8)
+        content_layout.setHorizontalSpacing(10)
+        content_layout.setVerticalSpacing(8)
+
+        for row_index, (label_text, key) in enumerate(fields):
+            label = QLabel(label_text)
+            label.setStyleSheet("color: white;")
+            label.setAlignment(
+                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft
+            )
+            value_display = QLineEdit()
+            value_display.setReadOnly(True)
+            value_display.setStyleSheet(CONVERSION_STYLE)
+            value_display.setToolTip(f"双击复制 {label_text}")
+            value_display.mouseDoubleClickEvent = (
+                lambda _event,
+                label=label_text,
+                display=value_display: copy_callback(label, display.text())
+            )
+            content_layout.addWidget(label, row_index, 0)
+            content_layout.addWidget(value_display, row_index, 1)
+            self.displays[key] = value_display
+
+        section_layout.addWidget(self.content_widget)
+        self.toggle_button.toggled.connect(self.set_expanded)
+
+    def set_expanded(self, expanded: bool) -> None:
+        self.content_widget.setVisible(expanded)
+        arrow = (
+            Qt.ArrowType.DownArrow
+            if expanded
+            else Qt.ArrowType.RightArrow
+        )
+        self.toggle_button.setArrowType(arrow)
+        action = "收起" if expanded else "展开"
+        self.toggle_button.setToolTip(f"{action}{self.toggle_button.text()}")
+
+
 class CalculatorWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("calculator_root")
+        self._editor_locked = False
+        self._editor_dirty = False
+        self._editor_update_in_progress = False
+        self._last_source_content = ""
+        self._last_source_type = "text"
+        self._external_editor_files = []
 
         # 图片显示区域（包进可滚动容器，放大后可平移查看）。必须在 init_ui
         # 之前创建，因为 init_ui 会把 image_scroll 加入布局。
@@ -316,22 +406,38 @@ class CalculatorWidget(QWidget):
 
         # Left conversion/decode panel.
         conversion_container = QWidget()
-        conversion_layout = QGridLayout(conversion_container)
+        conversion_layout = QVBoxLayout(conversion_container)
+        conversion_layout.setContentsMargins(0, 0, 0, 0)
         conversion_layout.setSpacing(10)
 
-        fields = [
-            ("Binary", "Binary"),
-            ("Octal", "Octal"),
-            ("Decimal", "Decimal"),
-            ("Hex", "Hex"),
-            ("Bytes", "Bytes"),
-            ("EVM", "Evm"),
-            ("Tron", "Tron"),
-            ("Tron Hex", "TronHex"),
-            ("ASCII Codes", "AsciiCodes"),
-            ("ASCII Text", "AsciiText"),
-            ("Unicode Escapes", "UnicodeEscapes"),
-            ("Unicode Text", "UnicodeText"),
+        field_groups = [
+            (
+                "进制转换",
+                (
+                    ("Binary", "Binary"),
+                    ("Octal", "Octal"),
+                    ("Decimal", "Decimal"),
+                    ("Hex", "Hex"),
+                    ("Bytes", "Bytes"),
+                ),
+            ),
+            (
+                "地址转换",
+                (
+                    ("EVM", "Evm"),
+                    ("Tron", "Tron"),
+                    ("Tron Hex", "TronHex"),
+                ),
+            ),
+            (
+                "字符转码",
+                (
+                    ("ASCII Codes", "AsciiCodes"),
+                    ("ASCII Text", "AsciiText"),
+                    ("Unicode Escapes", "UnicodeEscapes"),
+                    ("Unicode Text", "UnicodeText"),
+                ),
+            ),
         ]
         self.number_display_keys = {"Binary", "Octal", "Decimal", "Hex", "Bytes"}
         self.address_display_keys = {"Evm", "Tron", "TronHex"}
@@ -343,18 +449,17 @@ class CalculatorWidget(QWidget):
         }
 
         self.base_displays = {}
-        for row_index, (label_text, key) in enumerate(fields):
-            label = QLabel(label_text)
-            label.setStyleSheet("color: white;")
-            label.setAlignment(
-                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft
+        self.conversion_sections = {}
+        for title, fields in field_groups:
+            section = _CollapsibleConversionSection(
+                title,
+                fields,
+                self._copy_conversion_result,
             )
-            value_display = QLineEdit()
-            value_display.setReadOnly(True)
-            value_display.setStyleSheet(CONVERSION_STYLE)
-            conversion_layout.addWidget(label, row_index, 0)
-            conversion_layout.addWidget(value_display, row_index, 1)
-            self.base_displays[key] = value_display
+            conversion_layout.addWidget(section)
+            self.conversion_sections[title] = section
+            self.base_displays.update(section.displays)
+        conversion_layout.addStretch()
 
         conversion_scroll = QScrollArea()
         conversion_scroll.setWidgetResizable(True)
@@ -400,29 +505,58 @@ class CalculatorWidget(QWidget):
         button_container = QWidget()
         button_layout = QHBoxLayout(button_container)
         button_layout.setContentsMargins(0, 0, 0, 0)
-        button_layout.setSpacing(2)  # 减小按钮间距
+        button_layout.setSpacing(4)
         button_layout.addStretch()
-        button_container.setFixedHeight(25)  # 设置容器高度为25
+        button_container.setFixedHeight(28)
         button_container.setStyleSheet(INPUT_STYLE)
 
         # 统一创建按钮的方式
-        def create_button(icon_name):
+        def create_button(icon_name, fallback_text=""):
             button = QPushButton()
-            button.setIcon(QIcon.fromTheme(icon_name))
-            button.setFixedSize(20, 20)
-            button.setIconSize(QSize(15, 15))
-            button.setStyleSheet(SMALL_BUTTON_STYLE)
+            icon = QIcon.fromTheme(icon_name)
+            if icon.isNull():
+                button.setText(fallback_text)
+            else:
+                button.setIcon(icon)
+            button.setFixedSize(26, 22)
+            button.setIconSize(QSize(13, 13))
+            button.setStyleSheet(EDITOR_TOOLBAR_BUTTON_STYLE)
             return button
 
+        self.editor_lock_button = QPushButton("跟随")
+        self.editor_lock_button.setObjectName("editorLockButton")
+        self.editor_lock_button.setCheckable(True)
+        self.editor_lock_button.setFixedHeight(22)
+        self.editor_lock_button.setMinimumWidth(60)
+        self.editor_lock_button.setStyleSheet(
+            EDITOR_TOOLBAR_BUTTON_STYLE
+        )
+        self.editor_lock_button.setToolTip("当前会跟随选中或复制的内容")
+        self.editor_lock_button.clicked.connect(
+            self._on_editor_lock_button_clicked
+        )
+
+        self.external_open_button = QPushButton("外部打开")
+        self.external_open_button.setFixedHeight(22)
+        self.external_open_button.setMinimumWidth(72)
+        self.external_open_button.setStyleSheet(
+            EDITOR_TOOLBAR_BUTTON_STYLE
+        )
+        self.external_open_button.setToolTip("在 SubEthaEdit 中打开当前文本")
+        self.external_open_button.setEnabled(False)
+        self.external_open_button.clicked.connect(
+            self.open_in_external_editor
+        )
+
         # 使用统一的方法创建按钮
-        wrap_button = create_button("format-justify-fill")
+        wrap_button = create_button("format-justify-fill", "↵")
         wrap_button.setCheckable(True)
         wrap_button.clicked.connect(self.toggle_word_wrap)
 
-        copy_button = create_button("edit-copy")
+        copy_button = create_button("edit-copy", "⧉")
         copy_button.clicked.connect(self.copy_text)
 
-        clear_button = create_button("edit-delete")
+        clear_button = create_button("edit-delete", "⌫")
         clear_button.clicked.connect(lambda: self.result_display.clear())
 
         json_button = create_button("text-x-generic")
@@ -462,17 +596,30 @@ class CalculatorWidget(QWidget):
         self.zoom_in_button.setToolTip("放大")
         self.zoom_in_button.clicked.connect(self.zoom_in_image)
 
-        # 添加按钮到按钮容器
-        button_layout.addWidget(wrap_button)
-        button_layout.addWidget(json_button)
-        button_layout.addWidget(json_min_button)
-        button_layout.addWidget(trim_button)
-        button_layout.addWidget(self.zoom_out_button)
-        button_layout.addWidget(self.zoom_reset_button)
-        button_layout.addWidget(self.zoom_in_button)
-        button_layout.addWidget(copy_button)
-        button_layout.addWidget(clear_button)
+        self.editor_icon_buttons = [
+            wrap_button,
+            json_button,
+            json_min_button,
+            trim_button,
+            self.zoom_out_button,
+            self.zoom_reset_button,
+            self.zoom_in_button,
+            copy_button,
+            clear_button,
+        ]
+        self.editor_toolbar_buttons = [
+            self.editor_lock_button,
+            self.external_open_button,
+            *self.editor_icon_buttons,
+        ]
 
+        # 添加按钮到按钮容器
+        for button in self.editor_toolbar_buttons:
+            button_layout.addWidget(button)
+
+        self.result_display.textChanged.connect(
+            self._on_editor_text_changed
+        )
         self._set_zoom_controls_visible(False)
 
         # 将文本框和按钮容器添加到主容器
@@ -530,81 +677,116 @@ class CalculatorWidget(QWidget):
         root_layout.addWidget(panel)
         self.setLayout(root_layout)
 
-    def update_from_clipboard(self, content=None, content_type=None):
-        """从剪贴板更新显示内容，支持文本和图片"""
-        self.file_preview_label.hide()
+    def update_from_clipboard(
+        self,
+        content=None,
+        content_type=None,
+        *,
+        force_editor=False,
+    ):
+        """Update live conversions and, unless locked, the editor preview."""
         if content is None:
-            # 如果没有提供内容，则从剪贴板获取
             text = self.clipboard.text()
             if text:
-                self.result_display.setReadOnly(False)
-                self.result_display.setPlainText(text)
-                self.result_display.show()
-                self._hide_image()
-                self.on_clipboard_change(text)  # 处理进制转换等
+                content = text
+                content_type = "text"
             elif self.clipboard.mimeData().hasImage():
-                self.result_display.setReadOnly(False)
-                self.display_image(self.clipboard.image())
-                self.on_clipboard_change("")
-        else:
-            # 使用提供的内容
-            if content_type == "image":
-                # 解码Base64图片并显示
-                try:
-                    self.result_display.setReadOnly(False)
-                    pixmap = decode_image_payload_to_pixmap(content or "")
-                    if pixmap is None or pixmap.isNull():
-                        raise ValueError("Invalid image payload")
-                    self.display_image(pixmap)
-                    self.on_clipboard_change("")
-                except Exception:
-                    logger.exception("Failed to decode image content")
-                    self.result_display.setReadOnly(False)
-                    self.result_display.setPlainText("无法显示图片内容")
-                    self.result_display.show()
-                    self._hide_image()
-                    self.on_clipboard_change("")
-            elif content_type in {"file-promise", "url"}:
-                paths = _extract_file_paths_from_clipboard_text(content)
-                if paths:
-                    from PyQt6.QtCore import QFileInfo
-
-                    provider = QFileIconProvider()
-                    icon = provider.icon(QFileInfo(paths[0]))
-                    pixmap = icon.pixmap(QSize(48, 48))
-                    if not pixmap.isNull():
-                        self.file_preview_label.setPixmap(pixmap)
-                        self.file_preview_label.show()
-
-                    entries: list[str] = []
-                    for path in paths:
-                        try:
-                            size = os.path.getsize(path)
-                        except OSError:
-                            size = None
-                        entries.append(
-                            f"Path: {path}\nSize: {_format_file_size(size)}"
-                        )
-
-                    self.result_display.setReadOnly(True)
-                    self.result_display.setPlainText("\n\n".join(entries))
-                    self.result_display.show()
-                    self._hide_image()
-                    self.on_clipboard_change("")
-                else:
-                    self.result_display.setReadOnly(False)
-                    self.result_display.setPlainText(content)
-                    self.result_display.show()
-                    self._hide_image()
-                    self.on_clipboard_change(content)
+                content = self.clipboard.image()
+                content_type = "image-pixmap"
             else:
-                # 显示文本内容
-                self.result_display.setReadOnly(False)
-                self.result_display.setPlainText(content)
-                self.result_display.show()
-                self._hide_image()
-                # 尝试进行进制转换等
-                self.on_clipboard_change(content)
+                content = ""
+                content_type = "text"
+
+        normalized_type = content_type or "text"
+        self._last_source_content = content
+        self._last_source_type = normalized_type
+        self.on_clipboard_change(
+            self._conversion_source_text(content, normalized_type)
+        )
+
+        if self._editor_locked and not force_editor:
+            return
+
+        if force_editor:
+            self._set_editor_locked(False)
+
+        self._apply_source_to_editor(content, normalized_type)
+        self._editor_dirty = False
+
+    def _conversion_source_text(self, content, content_type: str) -> str:
+        if content_type in {"image", "image-pixmap"}:
+            return ""
+        text = content if isinstance(content, str) else ""
+        if (
+            content_type in {"file-promise", "url"}
+            and _extract_file_paths_from_clipboard_text(text)
+        ):
+            return ""
+        return text
+
+    def _apply_source_to_editor(self, content, content_type: str) -> None:
+        self.file_preview_label.hide()
+
+        if content_type == "image-pixmap":
+            self.display_image(content)
+            return
+
+        if content_type == "image":
+            try:
+                pixmap = decode_image_payload_to_pixmap(content or "")
+                if pixmap is None or pixmap.isNull():
+                    raise ValueError("Invalid image payload")
+                self.display_image(pixmap)
+            except Exception:
+                logger.exception("Failed to decode image content")
+                self._replace_editor_text(
+                    "无法显示图片内容",
+                    read_only=False,
+                )
+            return
+
+        text = content if isinstance(content, str) else ""
+        if content_type in {"file-promise", "url"}:
+            paths = _extract_file_paths_from_clipboard_text(text)
+            if paths:
+                self._show_file_preview(paths)
+                return
+
+        self._replace_editor_text(text, read_only=False)
+
+    def _show_file_preview(self, paths: list[str]) -> None:
+        from PyQt6.QtCore import QFileInfo
+
+        provider = QFileIconProvider()
+        icon = provider.icon(QFileInfo(paths[0]))
+        pixmap = icon.pixmap(QSize(48, 48))
+        if not pixmap.isNull():
+            self.file_preview_label.setPixmap(pixmap)
+            self.file_preview_label.show()
+
+        entries = []
+        for path in paths:
+            try:
+                size = os.path.getsize(path)
+            except OSError:
+                size = None
+            entries.append(f"Path: {path}\nSize: {_format_file_size(size)}")
+
+        self._replace_editor_text(
+            "\n\n".join(entries),
+            read_only=True,
+        )
+
+    def _replace_editor_text(self, text: str, *, read_only: bool) -> None:
+        self._editor_update_in_progress = True
+        try:
+            self.result_display.setReadOnly(read_only)
+            self.result_display.setPlainText(text)
+        finally:
+            self._editor_update_in_progress = False
+        self.result_display.show()
+        self._hide_image()
+        self._sync_external_open_button()
 
     def display_image(self, pixmap):
         """显示图片，并启用放大 / 缩小 / 还原。"""
@@ -618,6 +800,7 @@ class CalculatorWidget(QWidget):
         self.result_display.hide()
         self.file_preview_label.hide()
         self.image_scroll.show()
+        self.external_open_button.setEnabled(False)
         self._set_zoom_controls_visible(True)
         self._image_scale = self._fit_scale()
         self._render_image()
@@ -861,6 +1044,139 @@ class CalculatorWidget(QWidget):
             self.base_displays["UnicodeText"].setText(
                 _escape_control_characters(decoded_unicode)
             )
+
+    def _copy_conversion_result(self, label: str, text: str) -> None:
+        if not text:
+            return
+        clipboard = QApplication.clipboard()
+        previously_blocked = clipboard.signalsBlocked()
+        clipboard.blockSignals(True)
+        try:
+            clipboard.setText(text)
+        finally:
+            clipboard.blockSignals(previously_blocked)
+        self._show_toast(f"已复制 {label}", 1400)
+
+    def _on_editor_text_changed(self) -> None:
+        self._sync_external_open_button()
+        if self._editor_update_in_progress:
+            return
+        self._editor_dirty = True
+        if self._editor_locked:
+            return
+        self._set_editor_locked(True)
+        self._show_toast("编辑区已自动锁定", 1600)
+
+    def _sync_external_open_button(self) -> None:
+        has_text = bool(self.result_display.toPlainText().strip())
+        self.external_open_button.setEnabled(
+            not self.result_display.isHidden() and has_text
+        )
+
+    def _set_editor_locked(self, locked: bool) -> None:
+        self._editor_locked = locked
+        self.editor_lock_button.blockSignals(True)
+        try:
+            self.editor_lock_button.setChecked(locked)
+            self.editor_lock_button.setText(
+                "已锁定" if locked else "跟随"
+            )
+            tooltip = (
+                "编辑区已锁定，不会被选中或复制的内容覆盖"
+                if locked
+                else "当前会跟随选中或复制的内容"
+            )
+            self.editor_lock_button.setToolTip(tooltip)
+        finally:
+            self.editor_lock_button.blockSignals(False)
+
+    def _on_editor_lock_button_clicked(self, checked: bool) -> None:
+        if checked:
+            self._set_editor_locked(True)
+            return
+
+        if self._editor_dirty:
+            answer = QMessageBox.question(
+                self,
+                "恢复跟随",
+                "恢复跟随后，当前编辑内容会被最新选中内容替换。是否继续？",
+                (
+                    QMessageBox.StandardButton.Yes
+                    | QMessageBox.StandardButton.No
+                ),
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                self._set_editor_locked(True)
+                return
+
+        self._set_editor_locked(False)
+        self.update_from_clipboard(
+            self._last_source_content,
+            self._last_source_type,
+            force_editor=True,
+        )
+
+    def open_in_external_editor(self) -> None:
+        text = self.result_display.toPlainText()
+        if not text.strip():
+            self._show_toast("当前没有可打开的文本", 1500)
+            return
+        if not os.path.isdir(_SUBETHAEDIT_APP_PATH):
+            QMessageBox.warning(
+                self,
+                "无法打开",
+                "未找到 SubEthaEdit，请确认应用已安装。",
+            )
+            return
+
+        snapshot = None
+        try:
+            suffix = self._external_editor_suffix(text)
+            snapshot = tempfile.NamedTemporaryFile(
+                mode="w+",
+                encoding="utf-8",
+                prefix="devbox-editor-",
+                suffix=suffix,
+            )
+            snapshot.write(text)
+            snapshot.flush()
+            subprocess.run(
+                [
+                    "open",
+                    "-a",
+                    _SUBETHAEDIT_APP_PATH,
+                    snapshot.name,
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            self._external_editor_files.append(snapshot)
+            self._set_editor_locked(True)
+            self._show_toast("已在 SubEthaEdit 中打开", 1600)
+        except (OSError, subprocess.CalledProcessError):
+            logger.exception("Failed to open editor content in SubEthaEdit")
+            if snapshot is not None:
+                snapshot.close()
+            QMessageBox.critical(
+                self,
+                "打开失败",
+                "无法在 SubEthaEdit 中打开当前内容。",
+            )
+
+    @staticmethod
+    def _external_editor_suffix(text: str) -> str:
+        try:
+            parsed = json.loads(text)
+        except json.JSONDecodeError:
+            return ".txt"
+        return ".json" if isinstance(parsed, (dict, list)) else ".txt"
+
+    def _show_toast(self, message: str, duration: int) -> None:
+        from ui.toast import ToastNotification
+
+        ToastNotification(message, self, duration).show_toast()
 
     def toggle_word_wrap(self):
         current_mode = self.result_display.lineWrapMode()

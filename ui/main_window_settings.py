@@ -68,6 +68,7 @@ class MainWindowSettingsMixin:
         layout = QFormLayout(dialog)
         settings = self.clipboard_manager.settings_service
 
+
         hotkey_input = QLineEdit()
         hotkey_input.setPlaceholderText("例如：ctrl+alt+cmd+i")
 
@@ -122,13 +123,9 @@ class MainWindowSettingsMixin:
         layout.addRow("", sensitive_indicator_enabled_input)
         layout.addRow("悬浮位置:", sensitive_corner_input)
 
-        paste_on_enter_input = QCheckBox("按 Enter 直接粘贴到上一个应用（关闭则仅复制到剪贴板）")
-        paste_on_enter_input.setChecked(self.clipboard_manager.paste_on_enter)
-        layout.addRow("回车行为:", paste_on_enter_input)
-
-        shift_enter_plain_input = QCheckBox("按 Shift+Enter 以纯文本（无格式）粘贴/复制")
+        shift_enter_plain_input = QCheckBox("按 Shift+Enter 以纯文本（无格式）复制")
         shift_enter_plain_input.setChecked(self.clipboard_manager.shift_enter_plain)
-        layout.addRow("", shift_enter_plain_input)
+        layout.addRow("辅助操作:", shift_enter_plain_input)
 
         feature_calc_input = QCheckBox("计算器 / 转换工具")
         feature_calc_input.setChecked(
@@ -211,13 +208,6 @@ class MainWindowSettingsMixin:
             else:
                 hotkey_failed = True
 
-        new_paste_on_enter = paste_on_enter_input.isChecked()
-        paste_on_enter_changed = (
-            new_paste_on_enter != self.clipboard_manager.paste_on_enter
-        )
-        if paste_on_enter_changed:
-            self.clipboard_manager.set_paste_on_enter(new_paste_on_enter)
-
         new_shift_enter_plain = shift_enter_plain_input.isChecked()
         shift_enter_plain_changed = (
             new_shift_enter_plain != self.clipboard_manager.shift_enter_plain
@@ -242,7 +232,6 @@ class MainWindowSettingsMixin:
             not max_items_saved
             and not hotkey_saved
             and not sensitive_changed
-            and not paste_on_enter_changed
             and not shift_enter_plain_changed
             and not features_changed
         ):

@@ -159,7 +159,7 @@ def main():
 
     _maybe_show_onboarding(services.settings, window, show_hotkey)
 
-    window.show()
+    window.show_and_activate()
     try:
         sys.exit(app.exec())
     finally:

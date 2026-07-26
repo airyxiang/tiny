@@ -24,17 +24,14 @@ def test_settings_service_owns_typed_defaults_and_persistence(
         service = SettingsService(repositories.settings)
 
         assert service.max_items is None
-        assert service.paste_on_enter is True
         assert service.shift_enter_plain is True
         assert service.window_pinned is True
         assert service.is_feature_enabled("calculator") is False
 
         service.max_items = 250
-        service.paste_on_enter = False
         service.window_pinned = False
 
         assert service.max_items == 250
-        assert service.paste_on_enter is False
         assert service.window_pinned is False
     finally:
         db.close()

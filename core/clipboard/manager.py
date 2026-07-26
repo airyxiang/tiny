@@ -372,9 +372,6 @@ class ClipboardManager(QObject):
     def set_feature_enabled(self, name: str, enabled: bool) -> None:
         self.settings_service.set_feature_enabled(name, enabled)
 
-    def set_paste_on_enter(self, enabled: bool) -> None:
-        self.settings_service.paste_on_enter = bool(enabled)
-
     def set_shift_enter_plain(self, enabled: bool) -> None:
         self.settings_service.shift_enter_plain = bool(enabled)
 
@@ -396,10 +393,6 @@ class ClipboardManager(QObject):
     @property
     def window_pinned(self) -> bool:
         return self.settings_service.window_pinned
-
-    @property
-    def paste_on_enter(self) -> bool:
-        return self.settings_service.paste_on_enter
 
     @property
     def shift_enter_plain(self) -> bool:

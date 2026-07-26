@@ -1,13 +1,13 @@
 import logging
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import QListWidgetItem, QMainWindow
 
 from .panel_setup_macos import (
+    activate_window,
     capture_frontmost_app,
     configure_floating_panel,
     is_supported as panel_supported,
-    make_key_window,
     set_window_level_pinned,
 )
 
@@ -37,11 +37,16 @@ class MainWindowWindowingMixin:
     def focus_search(self):
         if self._minimal_mode:
             if self.minimal_search_input is not None:
-                self.minimal_search_input.setFocus()
+                self.minimal_search_input.setFocus(
+                    Qt.FocusReason.ShortcutFocusReason
+                )
                 self.minimal_search_input.selectAll()
             return
-        self.search_input.setFocus()
+        self.search_input.setFocus(Qt.FocusReason.ShortcutFocusReason)
         self.search_input.selectAll()
+
+    def _schedule_search_focus(self) -> None:
+        QTimer.singleShot(0, self.focus_search)
 
     def showEvent(self, event):
         QMainWindow.showEvent(self, event)
@@ -51,7 +56,7 @@ class MainWindowWindowingMixin:
         self._apply_pin_level()
         self._sync_pin_button()
         self._apply_pending_clipboard_refresh()
-        self.focus_search()
+        self._schedule_search_focus()
 
     def _ensure_floating_panel_configured(self) -> None:
         if getattr(self, "_floating_panel_configured", False):
@@ -69,7 +74,7 @@ class MainWindowWindowingMixin:
     def focusInEvent(self, event):
         QMainWindow.focusInEvent(self, event)
         self._apply_pending_clipboard_refresh()
-        self.focus_search()
+        self._schedule_search_focus()
 
     def hideToBackground(self):
         self.hide()
@@ -83,16 +88,14 @@ class MainWindowWindowingMixin:
             self.windowState() & ~Qt.WindowState.WindowMinimized
         )
         self.raise_()
-        # IMPORTANT: do not call self.activateWindow() — on macOS Qt translates
-        # it to [NSApp activateIgnoringOtherApps:YES], which steals focus from
-        # the frontmost app even when this window is a nonactivating panel.
-        # Make the NSWindow key directly so it can receive keystrokes without
-        # bringing our app to the foreground.
-        if not make_key_window(self):
-            # Non-macOS fallback (or pyobjc failure): use Qt activate.
+        # A regular/tool window only receives keyboard events while its
+        # application is active. The original app was captured above and is
+        # restored by the paste path after this panel hides.
+        if not activate_window(self):
+            # Non-macOS fallback (or pyobjc failure): use Qt activation.
             self.activateWindow()
         self._apply_pending_clipboard_refresh()
-        self.focus_search()
+        self._schedule_search_focus()
 
     def toggle_visibility(self):
         if self.isVisible():

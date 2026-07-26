@@ -5,7 +5,6 @@ from typing import Optional
 
 from app.constants import (
     DEFAULT_FEATURE_FLAGS,
-    DEFAULT_PASTE_ON_ENTER,
     DEFAULT_SENSITIVE_CORNER,
     DEFAULT_SENSITIVE_INDICATOR_ENABLED,
     DEFAULT_SENSITIVE_PANEL_HIDDEN,
@@ -15,7 +14,6 @@ from app.constants import (
     SENSITIVE_CORNERS,
     SETTING_MAX_ITEMS,
     SETTING_ONBOARDING_SHOWN,
-    SETTING_PASTE_ON_ENTER,
     SETTING_SENSITIVE_INDICATOR_CORNER,
     SETTING_SENSITIVE_INDICATOR_ENABLED,
     SETTING_SENSITIVE_KEYWORDS,
@@ -122,15 +120,6 @@ class SettingsService:
         if value not in SENSITIVE_CORNERS:
             value = DEFAULT_SENSITIVE_CORNER
         self.repository.set(SETTING_SENSITIVE_INDICATOR_CORNER, value)
-
-    @property
-    def paste_on_enter(self) -> bool:
-        value = self.repository.get(SETTING_PASTE_ON_ENTER)
-        return self._decode_bool(value, DEFAULT_PASTE_ON_ENTER)
-
-    @paste_on_enter.setter
-    def paste_on_enter(self, value: bool) -> None:
-        self.repository.set(SETTING_PASTE_ON_ENTER, self._encode_bool(value))
 
     @property
     def shift_enter_plain(self) -> bool:

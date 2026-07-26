@@ -85,16 +85,27 @@ class MainWindowKeyboardMixin:
     def _focus_candidates(self) -> None:
         if self.list_widget is None:
             return
+        first = self._first_selectable_candidate()
+        if first is None:
+            return
+        self.list_widget.setCurrentItem(first)
         self.list_widget.setFocus()
-        if self.list_widget.count() > 0:
-            first = self.list_widget.item(0)
-            # Skip the non-selectable empty-state placeholder (no item id).
-            if first is not None and first.data(Qt.ItemDataRole.UserRole) is not None:
-                self.list_widget.setCurrentRow(0)
+
+    def _first_selectable_candidate(self):
+        if self.list_widget is None:
+            return None
+        for row in range(self.list_widget.count()):
+            item = self.list_widget.item(row)
+            if (
+                item is not None
+                and item.data(Qt.ItemDataRole.UserRole) is not None
+            ):
+                return item
+        return None
 
     def _activate_first_candidate(self, event) -> None:
         """Activate the selected or first result directly from minimal search."""
-        if self.list_widget is None or self.list_widget.count() == 0:
+        if self.list_widget is None:
             return
 
         current_item = self.list_widget.currentItem()
@@ -102,11 +113,8 @@ class MainWindowKeyboardMixin:
             current_item is None
             or current_item.data(Qt.ItemDataRole.UserRole) is None
         ):
-            current_item = self.list_widget.item(0)
-            if (
-                current_item is None
-                or current_item.data(Qt.ItemDataRole.UserRole) is None
-            ):
+            current_item = self._first_selectable_candidate()
+            if current_item is None:
                 return
             self.list_widget.setCurrentItem(current_item)
 
@@ -129,22 +137,16 @@ class MainWindowKeyboardMixin:
         if current_item is None or current_item.data(Qt.ItemDataRole.UserRole) is None:
             return
         shift = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
-        if self._minimal_mode:
-            if shift:
-                self.copy_from_clipboard_items_quick(current_item)
-            else:
-                self.paste_from_clipboard_items(current_item)
-            return
-        if (
-            shift
-            and self.clipboard_manager.shift_enter_plain
-            and self._handle_plain_enter(current_item)
-        ):
-            return
-        if self.clipboard_manager.paste_on_enter:
-            self.paste_from_clipboard_items(current_item)
-        else:
+        if shift:
+            if (
+                not self._minimal_mode
+                and self.clipboard_manager.shift_enter_plain
+                and self._copy_current_item_as_plain_text(current_item)
+            ):
+                return
             self.copy_from_clipboard_items_quick(current_item)
+            return
+        self.paste_from_clipboard_items(current_item)
 
     def _activate_current_favorite_item(self, event) -> None:
         favorites_list = getattr(self, "favorites_list", None)
@@ -153,24 +155,22 @@ class MainWindowKeyboardMixin:
         current_item = favorites_list.currentItem()
         if current_item is None or current_item.data(Qt.ItemDataRole.UserRole) is None:
             return
-        if self.clipboard_manager.paste_on_enter:
-            self.paste_from_favorite(current_item)
-        else:
+        shift = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+        if shift:
             self.copy_from_favorite(current_item)
+            return
+        self.paste_from_favorite(current_item)
 
-    def _handle_plain_enter(self, current_item) -> bool:
-        """Shift+Enter: act on the item as plain text. Returns False to fall back.
+    def _copy_current_item_as_plain_text(self, current_item) -> bool:
+        """Copy a textual item as plain text, or return False to fall back.
 
         Only textual items support plain-text handling; for others (images) we
-        defer to the normal Enter behaviour.
+        defer to the normal copy behaviour.
         """
         clip_item = self._find_item_by_id(
             current_item.data(Qt.ItemDataRole.UserRole)
         )
         if clip_item is None or clip_item.content_type not in self._TEXTUAL_TYPES:
             return False
-        if self.clipboard_manager.paste_on_enter:
-            self.paste_item_as_plain_text(clip_item)
-        else:
-            self.copy_item_as_plain_text(clip_item)
+        self.copy_item_as_plain_text(clip_item)
         return True

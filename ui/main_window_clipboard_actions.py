@@ -111,7 +111,11 @@ class MainWindowClipboardActionsMixin:
     def _clear_detail_preview(self) -> None:
         """Clear every detail/conversion field without exposing hidden content."""
         self._detail_item = None
-        self.calculator.update_from_clipboard("", "text")
+        self.calculator.update_from_clipboard(
+            "",
+            "text",
+            force_editor=True,
+        )
 
     def _refresh_detail_visibility(self) -> None:
         """Clear the current detail if updated rules now hide its item."""

@@ -1,6 +1,8 @@
 from PyQt6.QtCore import QEvent, Qt
-from PyQt6.QtWidgets import QApplication, QPushButton
+from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QApplication, QProgressBar, QPushButton
 
+import ui.main_window_windowing as main_window_windowing
 from core.database.models import ClipboardItem
 from core.database.db import DB
 from core.clipboard.manager import ClipboardManager
@@ -15,9 +17,17 @@ from ui.main_window_windowing import MainWindowWindowingMixin
 class _DetailCalculator:
     def __init__(self):
         self.updates = []
+        self.forced_updates = []
 
-    def update_from_clipboard(self, content, content_type):
+    def update_from_clipboard(
+        self,
+        content,
+        content_type,
+        *,
+        force_editor=False,
+    ):
         self.updates.append((content, content_type))
+        self.forced_updates.append(force_editor)
 
 
 class _DetailManager:
@@ -69,21 +79,27 @@ class _ListItem:
 
 class _ListWidget:
     def __init__(self, item):
-        self.current_item = item
+        self.items = item if isinstance(item, list) else [item]
+        self.current_item = self.items[0] if self.items else None
+        self.focus_count = 0
 
     def currentItem(self):
         return self.current_item
 
     def count(self):
-        return 1 if self.current_item is not None else 0
+        return len(self.items)
 
     def item(self, index):
-        if index == 0:
-            return self.current_item
-        return None
+        return self.items[index] if 0 <= index < len(self.items) else None
 
     def setCurrentItem(self, item):
         self.current_item = item
+
+    def setCurrentRow(self, index):
+        self.current_item = self.item(index)
+
+    def setFocus(self):
+        self.focus_count += 1
 
 
 class _KeyEvent:
@@ -108,6 +124,8 @@ class _SearchInput:
     def __init__(self, text=""):
         self.value = text
         self.clear_count = 0
+        self.focus_count = 0
+        self.select_all_count = 0
 
     def text(self):
         return self.value
@@ -116,13 +134,20 @@ class _SearchInput:
         self.value = ""
         self.clear_count += 1
 
+    def setFocus(self, *_args):
+        self.focus_count += 1
+
+    def selectAll(self):
+        self.select_all_count += 1
+
 
 class _KeyboardManager:
-    paste_on_enter = False
     shift_enter_plain = True
 
 
-class _KeyboardHarness(MainWindowKeyboardMixin):
+class _KeyboardHarness(MainWindowKeyboardMixin, MainWindowWindowingMixin):
+    _TEXTUAL_TYPES = frozenset({"text", "url"})
+
     def __init__(self):
         self._minimal_mode = True
         self.search_input = _SearchInput()
@@ -132,6 +157,9 @@ class _KeyboardHarness(MainWindowKeyboardMixin):
         self.clipboard_manager = _KeyboardManager()
         self.pasted = []
         self.copied = []
+        self.favorite_pasted = []
+        self.favorite_copied = []
+        self.plain_copied = []
         self.hidden_count = 0
 
     def paste_from_clipboard_items(self, item):
@@ -140,8 +168,51 @@ class _KeyboardHarness(MainWindowKeyboardMixin):
     def copy_from_clipboard_items_quick(self, item):
         self.copied.append(item.data(Qt.ItemDataRole.UserRole))
 
+    def paste_from_favorite(self, item):
+        self.favorite_pasted.append(item.data(Qt.ItemDataRole.UserRole))
+
+    def copy_from_favorite(self, item):
+        self.favorite_copied.append(item.data(Qt.ItemDataRole.UserRole))
+
+    def _find_item_by_id(self, item_id):
+        return ClipboardItem(
+            id=item_id,
+            content="plain text",
+            content_type="text",
+        )
+
+    def copy_item_as_plain_text(self, item):
+        self.plain_copied.append(item.id)
+
     def hideToBackground(self):
         self.hidden_count += 1
+
+
+class _ActivationHarness(MainWindowWindowingMixin):
+    def __init__(self):
+        self.calls = []
+        self._frontmost_app = None
+
+    def show(self):
+        self.calls.append("show")
+
+    def windowState(self):
+        return Qt.WindowState.WindowMinimized
+
+    def setWindowState(self, state):
+        self.calls.append(("state", state))
+
+    def raise_(self):
+        self.calls.append("raise")
+
+    def activateWindow(self):
+        self.calls.append("qt_activate")
+
+    def _apply_pending_clipboard_refresh(self):
+        self.calls.append("refresh")
+
+    def _schedule_search_focus(self):
+        self.calls.append("focus")
 
 
 def test_sensitive_keywords_editor_is_collapsed_by_default():
@@ -210,10 +281,11 @@ def test_new_sensitive_rule_clears_current_detail():
     harness._refresh_detail_visibility()
 
     assert harness.calculator.updates[-1] == ("", "text")
+    assert harness.calculator.forced_updates[-1] is True
     assert harness._detail_item is None
 
 
-def test_minimal_enter_pastes_even_when_regular_setting_is_copy():
+def test_minimal_enter_always_pastes():
     harness = _KeyboardHarness()
     event = _KeyEvent(Qt.Key.Key_Return)
 
@@ -235,6 +307,78 @@ def test_minimal_shift_enter_only_copies():
     assert harness.pasted == []
     assert harness.copied == [7]
     assert harness.hidden_count == 0
+
+
+def test_regular_enter_always_pastes():
+    harness = _KeyboardHarness()
+    harness._minimal_mode = False
+    event = _KeyEvent(Qt.Key.Key_Return)
+
+    harness._activate_current_clipboard_item(event)
+
+    assert harness.pasted == [7]
+    assert harness.copied == []
+
+
+def test_regular_shift_enter_always_copies():
+    harness = _KeyboardHarness()
+    harness._minimal_mode = False
+    harness.clipboard_manager.shift_enter_plain = False
+    event = _KeyEvent(
+        Qt.Key.Key_Return,
+        Qt.KeyboardModifier.ShiftModifier,
+    )
+
+    harness._activate_current_clipboard_item(event)
+
+    assert harness.pasted == []
+    assert harness.copied == [7]
+
+
+def test_regular_shift_enter_copies_text_as_plain_text_when_enabled():
+    harness = _KeyboardHarness()
+    harness._minimal_mode = False
+    event = _KeyEvent(
+        Qt.Key.Key_Return,
+        Qt.KeyboardModifier.ShiftModifier,
+    )
+
+    harness._activate_current_clipboard_item(event)
+
+    assert harness.pasted == []
+    assert harness.copied == []
+    assert harness.plain_copied == [7]
+
+
+def test_favorite_enter_pastes_and_shift_enter_copies():
+    harness = _KeyboardHarness()
+    harness._minimal_mode = False
+    harness.favorites_list = _ListWidget(_ListItem(11))
+
+    harness._activate_current_favorite_item(_KeyEvent(Qt.Key.Key_Return))
+    harness._activate_current_favorite_item(
+        _KeyEvent(
+            Qt.Key.Key_Return,
+            Qt.KeyboardModifier.ShiftModifier,
+        )
+    )
+
+    assert harness.favorite_pasted == [11]
+    assert harness.favorite_copied == [11]
+
+
+def test_search_down_focuses_first_selectable_candidate():
+    harness = _KeyboardHarness()
+    placeholder = _ListItem(None)
+    candidate = _ListItem(9)
+    harness.list_widget = _ListWidget([placeholder, candidate])
+    event = _KeyEvent(Qt.Key.Key_Down)
+
+    consumed = harness.eventFilter(harness.minimal_search_input, event)
+
+    assert consumed is True
+    assert harness.list_widget.focus_count == 1
+    assert harness.list_widget.currentItem() is candidate
 
 
 def test_minimal_search_enter_activates_first_candidate():
@@ -259,7 +403,92 @@ def test_minimal_escape_hides_without_clearing_search():
     assert harness.minimal_search_input.clear_count == 0
 
 
-def test_main_window_initializes_mfa_as_collapsed(tmp_path, monkeypatch):
+def test_search_focus_is_deferred_until_window_activation_finishes(monkeypatch):
+    harness = _KeyboardHarness()
+    callbacks = []
+    monkeypatch.setattr(
+        main_window_windowing.QTimer,
+        "singleShot",
+        lambda delay, callback: callbacks.append((delay, callback)),
+    )
+
+    MainWindowWindowingMixin._schedule_search_focus(harness)
+
+    assert harness.minimal_search_input.focus_count == 0
+    assert len(callbacks) == 1
+    assert callbacks[0][0] == 0
+
+    callbacks[0][1]()
+
+    assert harness.minimal_search_input.focus_count == 1
+    assert harness.minimal_search_input.select_all_count == 1
+
+
+def test_show_and_activate_captures_previous_app_before_native_activation(
+    monkeypatch,
+):
+    harness = _ActivationHarness()
+    previous_app = object()
+    monkeypatch.setattr(
+        main_window_windowing,
+        "capture_frontmost_app",
+        lambda: harness.calls.append("capture") or previous_app,
+    )
+    monkeypatch.setattr(
+        main_window_windowing,
+        "activate_window",
+        lambda widget: harness.calls.append(("native_activate", widget)) or True,
+    )
+
+    harness.show_and_activate()
+
+    assert harness._frontmost_app is previous_app
+    assert harness.calls == [
+        "capture",
+        "show",
+        ("state", Qt.WindowState.WindowNoState),
+        "raise",
+        ("native_activate", harness),
+        "refresh",
+        "focus",
+    ]
+
+
+def test_shown_window_focuses_search_and_down_enters_candidates(
+    tmp_path,
+    monkeypatch,
+):
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setenv("CLIP_PANEL_DB_PATH", str(tmp_path / "focus.db"))
+    db = DB()
+    services = build_service_container(db, max_items=5)
+    services.history.record(
+        ClipboardItem(content="candidate", content_type="text")
+    )
+    manager = ClipboardManager(services=services)
+    window = ClipboardGUI(manager, services.mfa)
+
+    try:
+        window.show_and_activate()
+        app.processEvents()
+
+        assert app.focusWidget() is window.search_input
+
+        QTest.keyClick(window.search_input, Qt.Key.Key_Down)
+
+        assert app.focusWidget() is window.list_widget
+        assert window.list_widget.currentItem() is not None
+        assert window.list_widget.currentItem().data(
+            Qt.ItemDataRole.UserRole
+        ) is not None
+    finally:
+        manager._clipboard_poll_timer.stop()
+        window.sensitive_indicator.close()
+        window.close()
+        db.close()
+
+
+def test_main_window_shows_mfa_with_one_shared_progress_bar(tmp_path, monkeypatch):
     app = QApplication.instance() or QApplication([])
     monkeypatch.setenv("CLIP_PANEL_DB_PATH", str(tmp_path / "window.db"))
     db = DB()
@@ -269,6 +498,11 @@ def test_main_window_initializes_mfa_as_collapsed(tmp_path, monkeypatch):
         "JBSWY3DPEHPK3PXP",
         "GitHub",
     )
+    services.mfa.add_secret(
+        "gitlab",
+        "JBSWY3DPEHPK3PXP",
+        "GitLab",
+    )
     manager = ClipboardManager(services=services)
     window = ClipboardGUI(manager, services.mfa)
 
@@ -276,9 +510,23 @@ def test_main_window_initializes_mfa_as_collapsed(tmp_path, monkeypatch):
         window.update_mfa_codes()
 
         assert app is not None
-        assert window.mfa_expanded is False
-        assert window.mfa_scroll_area.isHidden() is True
-        assert window.mfa_toggle_button.text().startswith("▶ 2FA 已遮蔽")
+        assert window.testAttribute(
+            Qt.WidgetAttribute.WA_ShowWithoutActivating
+        ) is False
+        assert window.mfa_scroll_area.isHidden() is False
+        assert window.mfa_title_label.text() == "2FA（2）"
+        assert window.mfa_section.findChildren(QProgressBar) == [
+            window.mfa_progress
+        ]
+        content_layout = window.mfa_content_container.layout()
+        assert content_layout.itemAt(content_layout.count() - 1).widget() is (
+            window.mfa_progress
+        )
+        assert window.mfa_progress.parent() is window.mfa_content_container
+        assert all(
+            "progress" not in display
+            for display in window.mfa_displays.values()
+        )
     finally:
         manager._clipboard_poll_timer.stop()
         window.sensitive_indicator.close()

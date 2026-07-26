@@ -4,6 +4,7 @@ Lifts the Qt window above fullscreen Spaces and prevents focus theft.
 On non-Darwin platforms `configure_floating_panel` is a no-op that returns False.
 """
 import logging
+import os
 import platform
 from typing import Optional
 
@@ -15,7 +16,6 @@ if _IS_DARWIN:
     try:
         import objc  # type: ignore
         from AppKit import (  # type: ignore
-            NSApp,
             NSApplication,
             NSRunningApplication,
             NSWorkspace,
@@ -122,14 +122,12 @@ def set_accessory_activation_policy() -> bool:
         return False
 
 
-def make_key_window(widget) -> bool:
-    """Make the widget's NSWindow the key window WITHOUT activating the app.
+def activate_window(widget) -> bool:
+    """Activate this process and make the widget's native window key.
 
-    Qt's widget.activateWindow() calls [NSApp activateIgnoringOtherApps:YES],
-    which steals focus from the frontmost app even when this window is a
-    nonactivating panel. This helper avoids that path entirely: it only sends
-    -makeKeyWindow to the NSWindow, so the panel can receive keystrokes while
-    the previously-frontmost app keeps focus.
+    A regular/tool NSWindow cannot receive keyboard events while its application
+    is inactive. The caller captures the previously-frontmost application before
+    invoking this helper so focus can be restored when an item is pasted.
     """
     if not _IS_DARWIN or not _PYOBJC_AVAILABLE:
         return False
@@ -137,10 +135,16 @@ def make_key_window(widget) -> bool:
     if window is None:
         return False
     try:
-        window.makeKeyWindow()
-        return True
+        app = NSRunningApplication.currentApplication()
+        if app is None:
+            return False
+        activated = bool(
+            app.activateWithOptions_(NS_APP_ACTIVATE_IGNORING_OTHER_APPS)
+        )
+        window.makeKeyAndOrderFront_(None)
+        return activated
     except Exception:
-        logger.exception("Failed to makeKeyWindow via pyobjc")
+        logger.exception("Failed to activate native application window")
         return False
 
 
@@ -201,7 +205,7 @@ def capture_frontmost_app():
     try:
         app = NSWorkspace.sharedWorkspace().frontmostApplication()
         # Don't capture ourselves (e.g. when the panel was already frontmost).
-        if app is not None and app.processIdentifier() == NSApp.processIdentifier():
+        if app is not None and app.processIdentifier() == os.getpid():
             return None
         return app
     except Exception:
