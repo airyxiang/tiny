@@ -108,11 +108,14 @@ class MainWindowViewsMixin:
             self.list_widget.setUniformItemSizes(True)
             self.list_widget.setFlow(self.list_widget.Flow.LeftToRight)
             self.list_widget.setWrapping(True)
-            self.list_widget.set_auto_column_counts(None)
-            self.list_widget.set_max_item_width(220)
-            self.list_widget.set_column_count(3)
-            self.list_widget.set_layout_padding(24)
             self.list_widget.setSpacing(10)
+            self.list_widget.set_layout_padding(24)
+            self.list_widget.set_max_item_width(None)
+            self.list_widget.set_column_count(4)
+            self.list_widget.set_auto_column_counts(
+                [4, 3, 2, 1],
+                min_item_width=180,
+            )
 
             icon = QIcon.fromTheme("view-grid")
             self.view_toggle_button.setIcon(icon if not icon.isNull() else QIcon())
