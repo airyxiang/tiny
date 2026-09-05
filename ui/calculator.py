@@ -28,6 +28,7 @@ from PyQt6.QtWidgets import (
 )
 
 from ui.editor import CodeEditor
+from ui.language_tools import LanguageToolsWidget
 from ui.styles import (
     CONVERSION_SECTION_STYLE,
     CONVERSION_STYLE,
@@ -353,7 +354,7 @@ class _CollapsibleConversionSection(QWidget):
 
 
 class CalculatorWidget(QWidget):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, clipboard_manager=None):
         super().__init__(parent)
         self.setObjectName("calculator_root")
         self._editor_locked = False
@@ -385,6 +386,7 @@ class CalculatorWidget(QWidget):
         self._image_pixmap: Optional[QPixmap] = None
         self._image_scale: float = 1.0
 
+        self.clipboard_manager = clipboard_manager
         self.init_ui()
         # 获取剪贴板引用，但不再监听变化
         self.clipboard = QApplication.clipboard()
@@ -459,15 +461,22 @@ class CalculatorWidget(QWidget):
             conversion_layout.addWidget(section)
             self.conversion_sections[title] = section
             self.base_displays.update(section.displays)
+        self.language_tools = LanguageToolsWidget(
+            clipboard_manager=self.clipboard_manager,
+        )
+        conversion_layout.addWidget(self.language_tools)
         conversion_layout.addStretch()
 
-        conversion_scroll = QScrollArea()
-        conversion_scroll.setWidgetResizable(True)
-        conversion_scroll.setStyleSheet(SCROLL_STYLE)
-        conversion_scroll.setHorizontalScrollBarPolicy(
+        self.conversion_scroll = QScrollArea()
+        self.conversion_scroll.setObjectName("conversion_scroll")
+        self.conversion_scroll.setWidgetResizable(True)
+        self.conversion_scroll.setStyleSheet(SCROLL_STYLE)
+        self.conversion_scroll.setHorizontalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         )
-        conversion_scroll.setWidget(conversion_container)
+        self.conversion_scroll.verticalScrollBar().setStyleSheet(SCROLL_STYLE)
+        self.conversion_scroll.horizontalScrollBar().setStyleSheet(SCROLL_STYLE)
+        self.conversion_scroll.setWidget(conversion_container)
 
         # 右侧计算器区域
         calc_container = QWidget()
@@ -670,7 +679,7 @@ class CalculatorWidget(QWidget):
         calc_layout.setRowStretch(5, 0)
 
         # 设置左右区域的比例（1:1）
-        main_layout.addWidget(conversion_scroll)
+        main_layout.addWidget(self.conversion_scroll)
         main_layout.addWidget(calc_container)
         main_layout.setStretch(0, 1)  # 左侧占比
         main_layout.setStretch(1, 1)  # 右侧占比
@@ -683,6 +692,8 @@ class CalculatorWidget(QWidget):
         content_type=None,
         *,
         force_editor=False,
+        item_id=None,
+        content_hash=None,
     ):
         """Update live conversions and, unless locked, the editor preview."""
         if content is None:
@@ -700,6 +711,12 @@ class CalculatorWidget(QWidget):
         normalized_type = content_type or "text"
         self._last_source_content = content
         self._last_source_type = normalized_type
+        self.language_tools.set_source(
+            content,
+            normalized_type,
+            item_id=item_id,
+            content_hash=content_hash,
+        )
         self.on_clipboard_change(
             self._conversion_source_text(content, normalized_type)
         )
@@ -1097,6 +1114,11 @@ class CalculatorWidget(QWidget):
 
         self._set_editor_locked(False)
 
+    def release_editor_lock(self) -> None:
+        """Return the editor to clipboard-follow mode."""
+        self._set_editor_locked(False)
+        self._editor_dirty = False
+
     def open_in_external_editor(self) -> None:
         text = self.result_display.toPlainText()
         if not text.strip():
@@ -1133,7 +1155,7 @@ class CalculatorWidget(QWidget):
                 text=True,
             )
             self._external_editor_files.append(snapshot)
-            self._set_editor_locked(True)
+            self.release_editor_lock()
             self._show_toast("已在 SubEthaEdit 中打开", 1600)
         except (OSError, subprocess.CalledProcessError):
             logger.exception("Failed to open editor content in SubEthaEdit")

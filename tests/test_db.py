@@ -1,9 +1,14 @@
 import shutil
+from datetime import datetime
 
 import pytest
 
 from core.database.db import DB
-from core.database.models import ClipboardItem, TwoFactorSecret
+from core.database.models import (
+    ClipboardItem,
+    ImageTextExtraction,
+    TwoFactorSecret,
+)
 
 
 @pytest.fixture()
@@ -172,6 +177,40 @@ def test_remove_image_item_drops_blob(db):
     db.remove_item(item.id)
     assert db.get_image_payload(item.id) is None
     assert db.count_items() == 0
+
+
+def test_image_text_extraction_roundtrip_and_empty_result(db):
+    assert db.get_image_text_extraction("image-hash") is None
+
+    updated_at = datetime(2026, 7, 31, 12, 30, 0)
+    db.save_image_text_extraction(
+        ImageTextExtraction(
+            content_hash="image-hash",
+            text="first line\n第二行",
+            engine="apple-vision",
+            engine_version="revision-3",
+            updated_at=updated_at,
+        )
+    )
+
+    stored = db.get_image_text_extraction("image-hash")
+    assert stored is not None
+    assert stored.text == "first line\n第二行"
+    assert stored.engine == "apple-vision"
+    assert stored.updated_at == updated_at
+
+    db.save_image_text_extraction(
+        ImageTextExtraction(
+            content_hash="image-hash",
+            text="",
+            engine="apple-vision",
+            engine_version="revision-3",
+            updated_at=updated_at,
+        )
+    )
+    empty = db.get_image_text_extraction("image-hash")
+    assert empty is not None
+    assert empty.text == ""
 
 
 def test_image_favorite_keeps_payload_inline(db):

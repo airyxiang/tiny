@@ -104,6 +104,8 @@ class MainWindowClipboardActionsMixin:
         self.calculator.update_from_clipboard(
             content,
             detail_item.content_type,
+            item_id=detail_item.id,
+            content_hash=detail_item.content_hash,
         )
         self._detail_item = detail_item
         return True
@@ -115,6 +117,8 @@ class MainWindowClipboardActionsMixin:
             "",
             "text",
             force_editor=True,
+            item_id=None,
+            content_hash=None,
         )
 
     def _refresh_detail_visibility(self) -> None:

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from core.database.db import DB
-from core.database.models import ClipboardItem, TwoFactorSecret
+from core.database.models import ClipboardItem, ImageTextExtraction, TwoFactorSecret
 
 
 class SQLiteClipboardRepository:
@@ -32,6 +32,18 @@ class SQLiteClipboardRepository:
 
     def get_image_payload(self, item_id: int) -> Optional[str]:
         return self.db.get_image_payload(item_id)
+
+    def get_image_text_extraction(
+        self,
+        content_hash: str,
+    ) -> Optional[ImageTextExtraction]:
+        return self.db.get_image_text_extraction(content_hash)
+
+    def save_image_text_extraction(
+        self,
+        extraction: ImageTextExtraction,
+    ) -> None:
+        self.db.save_image_text_extraction(extraction)
 
 
 class SQLiteFavoriteRepository:

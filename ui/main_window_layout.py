@@ -1,13 +1,14 @@
 from PyQt6.QtCore import Qt, QSize
 from PyQt6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QProgressBar,
     QPushButton,
-    QScrollArea,
+    QSizePolicy,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -62,7 +63,9 @@ class MainWindowLayoutMixin:
         self.setStyleSheet(BACKGROUND_STYLE)
         self.background.setStyleSheet(BACKGROUND_FRAME_STYLE)
 
-        self.calculator = CalculatorWidget()
+        self.calculator = CalculatorWidget(
+            clipboard_manager=self.clipboard_manager,
+        )
         self.calculator.setStyleSheet(CALCULATOR_STYLE)
         bg_layout.addWidget(self.calculator)
 
@@ -228,22 +231,44 @@ class MainWindowLayoutMixin:
         mfa_content_layout.setContentsMargins(8, 8, 8, 8)
         mfa_content_layout.setSpacing(8)
 
-        scroll_area = QScrollArea()
-        scroll_area.setObjectName("mfa_scroll_area")
-        scroll_area.setWidgetResizable(True)
-        scroll_area.setFrameShape(QFrame.Shape.NoFrame)
-        self.mfa_scroll_area = scroll_area
+        self.mfa_selector = QComboBox()
+        self.mfa_selector.setObjectName("mfa_selector")
+        self.mfa_selector.view().setStyleSheet(
+            """
+            QAbstractItemView {
+                background-color: #26262a;
+                color: #ffffff;
+                border: 1px solid rgba(255, 255, 255, 0.16);
+                selection-background-color: #0a84ff;
+                selection-color: #ffffff;
+            }
+            QAbstractItemView::item {
+                color: #ffffff;
+                background-color: #26262a;
+            }
+            QAbstractItemView::item:selected {
+                color: #ffffff;
+                background-color: #0a84ff;
+            }
+            """
+        )
+        self.mfa_selector.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Fixed,
+        )
+        self.mfa_selector.currentIndexChanged.connect(
+            self._on_mfa_selection_changed
+        )
 
         self.mfa_displays = {}
         self.mfa_list = QWidget()
+        self.mfa_list.setObjectName("mfa_detail_area")
         self.mfa_list.setStyleSheet("background: transparent; border: none;")
         mfa_list_layout = QVBoxLayout()
         mfa_list_layout.setContentsMargins(0, 0, 0, 0)
-        mfa_list_layout.setSpacing(10)
+        mfa_list_layout.setSpacing(0)
         self.mfa_list.setLayout(mfa_list_layout)
-
-        scroll_area.setWidget(self.mfa_list)
-        mfa_content_layout.addWidget(scroll_area)
+        mfa_content_layout.addWidget(self.mfa_list)
 
         self.mfa_progress = QProgressBar()
         self.mfa_progress.setRange(0, 30)

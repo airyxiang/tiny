@@ -7,6 +7,7 @@ from PyQt6.QtGui import QTextCursor
 from PyQt6.QtWidgets import QApplication, QMessageBox
 
 from ui.calculator import CalculatorWidget
+from ui.styles import SCROLL_STYLE
 
 
 def test_editor_toolbar_buttons_share_one_visual_system():
@@ -74,6 +75,21 @@ def test_conversion_fields_are_grouped_and_collapsible():
 
         assert section.content_widget.isHidden() is False
         assert section.toggle_button.arrowType() == Qt.ArrowType.DownArrow
+    finally:
+        widget.close()
+
+
+def test_conversion_scrollbar_uses_shared_style():
+    app = QApplication.instance() or QApplication([])
+    widget = CalculatorWidget()
+
+    try:
+        assert app is not None
+        assert widget.conversion_scroll.objectName() == "conversion_scroll"
+        assert widget.conversion_scroll.styleSheet() == SCROLL_STYLE
+        assert widget.conversion_scroll.verticalScrollBar().styleSheet() == (
+            SCROLL_STYLE
+        )
     finally:
         widget.close()
 
@@ -163,7 +179,7 @@ def test_forced_editor_clear_overrides_lock(monkeypatch):
         widget.update_from_clipboard("secret", "text")
         widget.result_display.insertPlainText("-edited")
 
-        assert widget.editor_lock_button.isChecked() is True
+        assert widget.editor_lock_button.isChecked() is False
 
         widget.update_from_clipboard("", "text", force_editor=True)
 

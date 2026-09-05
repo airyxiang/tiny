@@ -2,6 +2,7 @@ import base64
 import logging
 from typing import Optional
 
+from PyQt6.QtCore import QBuffer, QIODevice
 from PyQt6.QtGui import QImage, QPixmap
 
 logger = logging.getLogger(__name__)
@@ -53,6 +54,21 @@ def decode_image_payload_to_pixmap(content: str) -> Optional[QPixmap]:
     if not pixmap.loadFromData(raw):
         return None
     return pixmap
+
+
+def pixmap_to_png_bytes(pixmap: QPixmap) -> Optional[bytes]:
+    if pixmap is None or pixmap.isNull():
+        return None
+
+    buffer = QBuffer()
+    if not buffer.open(QIODevice.OpenModeFlag.WriteOnly):
+        return None
+    try:
+        if not pixmap.save(buffer, "PNG"):
+            return None
+        return bytes(buffer.data())
+    finally:
+        buffer.close()
 
 
 def _decode_raw_rgba_payload_to_pixmap(content: str) -> Optional[QPixmap]:

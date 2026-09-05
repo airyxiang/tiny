@@ -17,6 +17,7 @@ from app.constants import (
     FEATURE_NAMES,
 )
 from core.clipboard.image_payload import encode_raw_rgba_image_payload
+from core.database.models import ImageTextExtraction
 from core.database import ClipboardItem, DB
 from core.services.container import ServiceContainer, build_service_container
 
@@ -448,6 +449,18 @@ class ClipboardManager(QObject):
 
     def get_image_payload(self, item_id) -> Optional[str]:
         return self.history_service.get_image_payload(item_id)
+
+    def get_image_text_extraction(
+        self,
+        content_hash: str,
+    ) -> Optional[ImageTextExtraction]:
+        return self.history_service.get_image_text_extraction(content_hash)
+
+    def save_image_text_extraction(
+        self,
+        extraction: ImageTextExtraction,
+    ) -> None:
+        self.history_service.save_image_text_extraction(extraction)
 
     def _load_from_db(self):
         self.history_service.reload()

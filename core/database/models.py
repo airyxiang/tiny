@@ -44,6 +44,15 @@ class ClipboardItem:
         }
 
 
+@dataclass(frozen=True)
+class ImageTextExtraction:
+    content_hash: str
+    text: str
+    engine: str
+    engine_version: str
+    updated_at: datetime
+
+
 @dataclass
 class TwoFactorSecret:
     id: int

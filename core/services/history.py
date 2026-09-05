@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Optional
 
 from app.constants import CONTENT_TYPE_IMAGE
-from core.database.models import ClipboardItem
+from core.database.models import ClipboardItem, ImageTextExtraction
 from core.repositories.contracts import ClipboardRepository, FavoriteRepository
 
 
@@ -81,6 +81,18 @@ class ClipboardHistoryService:
 
     def get_image_payload(self, item_id: int) -> Optional[str]:
         return self.clipboard_repository.get_image_payload(item_id)
+
+    def get_image_text_extraction(
+        self,
+        content_hash: str,
+    ) -> Optional[ImageTextExtraction]:
+        return self.clipboard_repository.get_image_text_extraction(content_hash)
+
+    def save_image_text_extraction(
+        self,
+        extraction: ImageTextExtraction,
+    ) -> None:
+        self.clipboard_repository.save_image_text_extraction(extraction)
 
     def update(self, item: ClipboardItem) -> None:
         self.clipboard_repository.update(item)

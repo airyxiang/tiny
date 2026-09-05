@@ -11,13 +11,14 @@ hotkey, with a few extra developer tools bundled in.
 - Search, pin and tag/favorite clipboard entries
 - Built-in TOTP / 2FA code generator (auto-refreshes every 30s)
 - Text comparison with inline diff highlighting and JSON pretty-printing
+- On-demand local Chinese/English translation and Apple Vision screenshot OCR
 - Sensitive-content detection that hides matching entries in the panel
 - Calculator, minimal mode and a draggable frameless floating panel
 - Global hotkey to show/hide the panel (default `ctrl+alt+cmd+i`)
 
 ## Requirements
 
-- macOS
+- macOS 15 or later
 - Python 3.8+
 - PyQt6
 

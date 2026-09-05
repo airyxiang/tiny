@@ -93,9 +93,17 @@ SCROLL_STYLE = """
         background: transparent;
         border: none;
     }
+    QScrollArea QWidget {
+        background: transparent;
+    }
     QScrollBar:vertical {
         background: rgba(255, 255, 255, 0.06);
         width: 10px;
+        border-radius: 5px;
+    }
+    QScrollBar:horizontal {
+        background: rgba(255, 255, 255, 0.06);
+        height: 10px;
         border-radius: 5px;
     }
     QScrollBar::handle:vertical {
@@ -103,8 +111,29 @@ SCROLL_STYLE = """
         border-radius: 5px;
         min-height: 22px;
     }
+    QScrollBar::handle:horizontal {
+        background: rgba(255, 255, 255, 0.22);
+        border-radius: 5px;
+        min-width: 22px;
+    }
+    QScrollBar::handle:vertical:hover,
+    QScrollBar::handle:horizontal:hover {
+        background: rgba(255, 255, 255, 0.34);
+    }
     QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
         height: 0px;
+    }
+    QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
+        width: 0px;
+    }
+    QScrollBar::add-page:vertical,
+    QScrollBar::sub-page:vertical,
+    QScrollBar::add-page:horizontal,
+    QScrollBar::sub-page:horizontal {
+        background: transparent;
+    }
+    QScrollBar::corner {
+        background: transparent;
     }
 """
 
@@ -130,6 +159,49 @@ MFA_STYLE = """
         padding: 7px 10px;
         color: rgba(170, 255, 170, 0.95);
         font-family: Menlo, monospace;
+    }
+    QFrame#mfa_content_container QComboBox {
+        background: rgba(255, 255, 255, 0.10);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 10px;
+        color: rgba(255, 255, 255, 0.92);
+        padding: 7px 30px 7px 10px;
+    }
+    QFrame#mfa_content_container QComboBox:hover {
+        background: rgba(255, 255, 255, 0.15);
+    }
+    QFrame#mfa_content_container QComboBox:disabled {
+        color: rgba(255, 255, 255, 0.46);
+        background: rgba(255, 255, 255, 0.06);
+    }
+    QFrame#mfa_content_container QComboBox::drop-down {
+        border: none;
+        width: 28px;
+    }
+    QFrame#mfa_content_container QComboBox::down-arrow {
+        image: none;
+        border-left: 4px solid transparent;
+        border-right: 4px solid transparent;
+        border-top: 5px solid rgba(255, 255, 255, 0.78);
+        margin-right: 10px;
+    }
+    QFrame#mfa_content_container QComboBox QAbstractItemView {
+        background-color: #26262a;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 10px;
+        color: #ffffff;
+        selection-background-color: rgba(10, 132, 255, 0.70);
+        selection-color: white;
+        padding: 4px;
+        outline: 0;
+    }
+    QFrame#mfa_content_container QComboBox QAbstractItemView::item {
+        color: #ffffff;
+        background-color: #26262a;
+    }
+    QFrame#mfa_content_container QComboBox QAbstractItemView::item:selected {
+        color: #ffffff;
+        background-color: #0a84ff;
     }
 """
 
@@ -188,6 +260,27 @@ CALCULATOR_STYLE = """
         border: 1px solid rgba(255, 255, 255, 0.18);
         border-radius: 10px;
         padding: 7px 10px;
+    }
+    #calculator_panel QScrollBar:vertical {
+        background: rgba(255, 255, 255, 0.06);
+        width: 10px;
+        border-radius: 5px;
+    }
+    #calculator_panel QScrollBar::handle:vertical {
+        background: rgba(255, 255, 255, 0.22);
+        border-radius: 5px;
+        min-height: 22px;
+    }
+    #calculator_panel QScrollBar::handle:vertical:hover {
+        background: rgba(255, 255, 255, 0.34);
+    }
+    #calculator_panel QScrollBar::add-line:vertical,
+    #calculator_panel QScrollBar::sub-line:vertical {
+        height: 0px;
+    }
+    #calculator_panel QScrollBar::add-page:vertical,
+    #calculator_panel QScrollBar::sub-page:vertical {
+        background: transparent;
     }
 """
 

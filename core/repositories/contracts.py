@@ -2,7 +2,7 @@
 
 from typing import Optional, Protocol
 
-from core.database.models import ClipboardItem, TwoFactorSecret
+from core.database.models import ClipboardItem, ImageTextExtraction, TwoFactorSecret
 
 
 class ClipboardRepository(Protocol):
@@ -26,6 +26,18 @@ class ClipboardRepository(Protocol):
         ...
 
     def get_image_payload(self, item_id: int) -> Optional[str]:
+        ...
+
+    def get_image_text_extraction(
+        self,
+        content_hash: str,
+    ) -> Optional[ImageTextExtraction]:
+        ...
+
+    def save_image_text_extraction(
+        self,
+        extraction: ImageTextExtraction,
+    ) -> None:
         ...
 
 

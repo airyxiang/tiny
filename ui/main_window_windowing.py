@@ -159,6 +159,8 @@ class MainWindowWindowingMixin:
         self.hide()
 
     def hideEvent(self, event):
+        if getattr(self, "calculator", None) is not None:
+            self.calculator.release_editor_lock()
         QMainWindow.hideEvent(self, event)
 
     def toggle_maximize(self):

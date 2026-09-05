@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import List, Optional
 
-from core.database.models import ClipboardItem, TwoFactorSecret
+from core.database.models import ClipboardItem, ImageTextExtraction, TwoFactorSecret
 
 logger = logging.getLogger(__name__)
 
@@ -175,6 +175,15 @@ class DB:
                 CREATE TABLE IF NOT EXISTS clipboard_blobs (
                     item_id INTEGER PRIMARY KEY,
                     payload TEXT NOT NULL
+                );
+            """)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS image_text_extractions (
+                    content_hash TEXT PRIMARY KEY,
+                    extracted_text TEXT NOT NULL,
+                    engine TEXT NOT NULL,
+                    engine_version TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
                 );
             """)
             # Migrate pre-existing databases that lack the newer columns.
@@ -345,6 +354,59 @@ class DB:
                 (item_id,),
             ).fetchone()
             return row[0] if row else None
+
+    def get_image_text_extraction(
+        self,
+        content_hash: str,
+    ) -> Optional[ImageTextExtraction]:
+        if not content_hash:
+            return None
+        with self._lock, self._conn as conn:
+            row = conn.execute(
+                """
+                SELECT content_hash, extracted_text, engine, engine_version,
+                       updated_at
+                FROM image_text_extractions
+                WHERE content_hash = ?
+                """,
+                (content_hash,),
+            ).fetchone()
+        if row is None:
+            return None
+        return ImageTextExtraction(
+            content_hash=row[0],
+            text=row[1],
+            engine=row[2],
+            engine_version=row[3],
+            updated_at=datetime.fromisoformat(row[4]),
+        )
+
+    def save_image_text_extraction(
+        self,
+        extraction: ImageTextExtraction,
+    ) -> None:
+        if not extraction.content_hash:
+            raise ValueError("Image text extraction requires a content hash")
+        with self._lock, self._conn as conn:
+            conn.execute(
+                """
+                INSERT INTO image_text_extractions
+                (content_hash, extracted_text, engine, engine_version, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(content_hash) DO UPDATE SET
+                    extracted_text = excluded.extracted_text,
+                    engine = excluded.engine,
+                    engine_version = excluded.engine_version,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    extraction.content_hash,
+                    extraction.text,
+                    extraction.engine,
+                    extraction.engine_version,
+                    extraction.updated_at.isoformat(),
+                ),
+            )
 
     def load_codes(self, code_id=None, name=None, issuer=None) -> List[TwoFactorSecret]:
         with self._lock, self._conn as conn:

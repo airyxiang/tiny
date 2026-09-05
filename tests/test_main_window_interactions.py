@@ -1,6 +1,6 @@
 from PyQt6.QtCore import QEvent, Qt
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication, QProgressBar, QPushButton
+from PyQt6.QtWidgets import QApplication, QComboBox, QProgressBar, QPushButton
 
 import ui.main_window_windowing as main_window_windowing
 from core.database.models import ClipboardItem
@@ -25,6 +25,8 @@ class _DetailCalculator:
         content_type,
         *,
         force_editor=False,
+        item_id=None,
+        content_hash=None,
     ):
         self.updates.append((content, content_type))
         self.forced_updates.append(force_editor)
@@ -488,7 +490,10 @@ def test_shown_window_focuses_search_and_down_enters_candidates(
         db.close()
 
 
-def test_main_window_shows_mfa_with_one_shared_progress_bar(tmp_path, monkeypatch):
+def test_main_window_shows_mfa_dropdown_with_one_shared_progress_bar(
+    tmp_path,
+    monkeypatch,
+):
     app = QApplication.instance() or QApplication([])
     monkeypatch.setenv("CLIP_PANEL_DB_PATH", str(tmp_path / "window.db"))
     db = DB()
@@ -513,16 +518,29 @@ def test_main_window_shows_mfa_with_one_shared_progress_bar(tmp_path, monkeypatc
         assert window.testAttribute(
             Qt.WidgetAttribute.WA_ShowWithoutActivating
         ) is False
-        assert window.mfa_scroll_area.isHidden() is False
+        assert isinstance(window.mfa_selector, QComboBox)
+        assert window.mfa_selector.isHidden() is False
+        assert window.mfa_selector.isEnabled() is True
+        assert window.mfa_selector.count() == 2
+        assert window.mfa_selector.itemText(0) == "github"
         assert window.mfa_title_label.text() == "2FA（2）"
         assert window.mfa_section.findChildren(QProgressBar) == [
             window.mfa_progress
         ]
         content_layout = window.mfa_content_container.layout()
+        assert content_layout.count() == 2
+        assert content_layout.itemAt(0).widget() is window.mfa_list
         assert content_layout.itemAt(content_layout.count() - 1).widget() is (
             window.mfa_progress
         )
         assert window.mfa_progress.parent() is window.mfa_content_container
+        assert list(window.mfa_displays) == [1]
+        assert window.mfa_selector.parent() is window.mfa_displays[1]["row"]
+
+        window.mfa_selector.setCurrentIndex(1)
+
+        assert list(window.mfa_displays) == [2]
+        assert window.mfa_selector.parent() is window.mfa_displays[2]["row"]
         assert all(
             "progress" not in display
             for display in window.mfa_displays.values()

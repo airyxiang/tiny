@@ -24,37 +24,39 @@ class MainWindowMFAMixin:
         codes = self.mfa_service.get_all_codes()
         self._mfa_last_slot = int(time.time() // 30)
         self._mfa_count = len(codes)
+        self._mfa_codes_by_id = {code.id: code for code in codes}
 
-        layout = self.mfa_list.layout()
-        if layout is None:
-            layout = QVBoxLayout()
-            layout.setContentsMargins(8, 8, 8, 8)
-            layout.setSpacing(10)
-            self.mfa_list.setLayout(layout)
-        else:
-            while layout.count():
-                item = layout.takeAt(0)
-                widget = item.widget()
-                if widget is not None:
-                    widget.setParent(None)
-                    widget.deleteLater()
         self.mfa_displays.clear()
         self._sync_mfa_title()
 
+        previous_id = self.mfa_selector.currentData()
+        self.mfa_selector.blockSignals(True)
+        self.mfa_selector.clear()
+
         if not codes:
-            empty_label = QLabel("暂无 2FA 条目")
-            empty_label.setStyleSheet(
-                "color: rgba(255, 255, 255, 0.55); padding: 8px;"
-            )
-            layout.addWidget(empty_label)
+            self.mfa_selector.addItem("暂无 2FA 条目", None)
+            self.mfa_selector.setEnabled(False)
+            self.mfa_selector.hide()
+            self.mfa_selector.blockSignals(False)
+            self._render_empty_mfa_state()
             self._update_mfa_progress()
             return
 
+        self.mfa_selector.setEnabled(True)
+        self.mfa_selector.show()
         for code in codes:
-            row = self._create_mfa_row(code)
-            layout.addWidget(row)
+            self.mfa_selector.addItem(self._format_mfa_selector_label(code), code.id)
 
-        layout.addStretch()
+        selected_index = 0
+        if previous_id is not None:
+            for index in range(self.mfa_selector.count()):
+                if self.mfa_selector.itemData(index) == previous_id:
+                    selected_index = index
+                    break
+        self.mfa_selector.setCurrentIndex(selected_index)
+        self.mfa_selector.blockSignals(False)
+
+        self._render_selected_mfa_code()
         self._update_mfa_progress()
 
     def update_mfa_codes_if_needed(self):
@@ -66,6 +68,50 @@ class MainWindowMFAMixin:
 
     def _sync_mfa_title(self):
         self.mfa_title_label.setText(f"2FA（{self._mfa_count}）")
+
+    def _format_mfa_selector_label(self, code) -> str:
+        return code.name
+
+    def _clear_mfa_detail(self):
+        self.mfa_selector.setParent(None)
+        layout = self.mfa_list.layout()
+        if layout is None:
+            layout = QVBoxLayout()
+            layout.setContentsMargins(0, 0, 0, 0)
+            layout.setSpacing(0)
+            self.mfa_list.setLayout(layout)
+            return layout
+
+        while layout.count():
+            item = layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
+        return layout
+
+    def _render_empty_mfa_state(self):
+        layout = self._clear_mfa_detail()
+        empty_label = QLabel("暂无 2FA 条目")
+        empty_label.setStyleSheet(
+            "color: rgba(255, 255, 255, 0.55); padding: 8px;"
+        )
+        layout.addWidget(empty_label)
+
+    def _render_selected_mfa_code(self):
+        layout = self._clear_mfa_detail()
+        code_id = self.mfa_selector.currentData()
+        code = getattr(self, "_mfa_codes_by_id", {}).get(code_id)
+        if code is None:
+            self._render_empty_mfa_state()
+            return
+
+        row = self._create_mfa_row(code)
+        layout.addWidget(row)
+
+    def _on_mfa_selection_changed(self, _index: int):
+        self.mfa_displays.clear()
+        self._render_selected_mfa_code()
 
     def _create_mfa_row(self, code) -> QWidget:
         row = QFrame()
@@ -85,29 +131,38 @@ class MainWindowMFAMixin:
         header_layout = QHBoxLayout()
         header_layout.setContentsMargins(0, 0, 0, 0)
 
-        name_label = QLabel(code.name)
-        name_label.setStyleSheet(
-            "color: rgba(255, 255, 255, 0.92); background: transparent; border: none;"
-        )
-        header_layout.addWidget(name_label, 1)
+        self.mfa_selector.setToolTip("选择 2FA 条目")
+        header_layout.addWidget(self.mfa_selector, 1)
 
         code_display = QLineEdit(code.code)
         code_display.setReadOnly(True)
         code_display.setStyleSheet(CODE_DISPLAY)
         code_display.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        code_display.setToolTip("双击复制验证码")
-        code_display.mouseDoubleClickEvent = (
-            lambda _, text=code.code: QApplication.clipboard().setText(text)
+        code_display.setToolTip("单击复制验证码")
+        code_display.mousePressEvent = (
+            lambda _, text=code.code: self._copy_mfa_code(text)
         )
         header_layout.addWidget(code_display)
         row_layout.addLayout(header_layout)
 
         self.mfa_displays[code.id] = {
             "row": row,
-            "name_label": name_label,
+            "name_label": self.mfa_selector,
             "code_display": code_display,
         }
         return row
+
+    def _copy_mfa_code(self, text: str) -> None:
+        clipboard = QApplication.clipboard()
+        previously_blocked = clipboard.signalsBlocked()
+        clipboard.blockSignals(True)
+        try:
+            clipboard.setText(text)
+        finally:
+            clipboard.blockSignals(previously_blocked)
+        from ui.toast import ToastNotification
+
+        ToastNotification("2FA 验证码已复制", self, 1400).show_toast()
 
     def _update_mfa_progress(self):
         elapsed = int(time.time()) % 30

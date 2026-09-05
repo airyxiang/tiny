@@ -1,4 +1,8 @@
 import os
+import platform
+import subprocess
+import sys
+from pathlib import Path
 
 from setuptools import setup
 
@@ -7,6 +11,44 @@ APP = ['main.py']
 DATA_FILES = []
 if os.path.exists('devbox.db'):
     DATA_FILES.append(('', ['devbox.db']))
+
+
+def build_translation_helper():
+    if sys.platform != "darwin":
+        return None
+
+    source = Path("native/translation_helper.swift")
+    if not source.is_file():
+        raise RuntimeError("Missing Apple Translation helper source")
+
+    architecture = platform.machine()
+    if architecture not in {"arm64", "x86_64"}:
+        raise RuntimeError(f"Unsupported Mac architecture: {architecture}")
+
+    output_dir = Path("build/native")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    output = output_dir / "devbox-translation-helper"
+    subprocess.run(
+        [
+            "xcrun",
+            "swiftc",
+            "-module-cache-path",
+            str(output_dir / "swift-module-cache"),
+            "-parse-as-library",
+            "-target",
+            f"{architecture}-apple-macos15.0",
+            str(source),
+            "-o",
+            str(output),
+        ],
+        check=True,
+    )
+    return output
+
+
+translation_helper = build_translation_helper()
+if translation_helper is not None:
+    DATA_FILES.append(("native", [str(translation_helper)]))
 
 OPTIONS = {
     'argv_emulation': False,
@@ -17,6 +59,7 @@ OPTIONS = {
         'pynput',
         'cryptography',
         'keyring',
+        'Vision',
     ],
     'includes': [
         'sqlite3',
@@ -47,7 +90,7 @@ OPTIONS = {
         'NSHighResolutionCapable': True,
         'NSAppSleepDisabled': True,
         'LSBackgroundOnly': False,
-        'LSMinimumSystemVersion': '10.10',
+        'LSMinimumSystemVersion': '15.0',
         'NSAppleEventsUsageDescription': '需要使用快捷键来显示应用窗口',
         'NSAccessibilityUsageDescription': '需要辅助功能权限来支持全局快捷键',
     }
