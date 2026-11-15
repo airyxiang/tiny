@@ -228,6 +228,70 @@ def restore_app_focus(app) -> bool:
         return False
 
 
+def install_command_q_hold_filter(app, on_press, on_release) -> bool:
+    """Intercept macOS Command+Q before Cocoa turns it into a close request."""
+    if not _IS_DARWIN or not _PYOBJC_AVAILABLE:
+        return False
+
+    from PyQt6.QtCore import QAbstractNativeEventFilter
+
+    class _CommandQHoldFilter(QAbstractNativeEventFilter):
+        _KEY_DOWN = 10
+        _KEY_UP = 11
+        _COMMAND_FLAG = 1 << 20
+        _COMMAND_KEY = 55
+        _Q_KEY = 12
+
+        def __init__(self):
+            super().__init__()
+            self._tracking = False
+
+        def nativeEventFilter(self, event_type, message):
+            normalized_type = (
+                event_type.encode()
+                if isinstance(event_type, str)
+                else bytes(event_type)
+            )
+            if normalized_type != b"mac_generic_NSEvent":
+                return False, 0
+
+            try:
+                event = objc.objc_object(c_void_p=int(message))
+                event_kind = int(event.type())
+                if event_kind not in (self._KEY_DOWN, self._KEY_UP):
+                    return False, 0
+                key_code = int(event.keyCode())
+
+                if (
+                    event_kind == self._KEY_DOWN
+                    and key_code == self._Q_KEY
+                    and int(event.modifierFlags()) & self._COMMAND_FLAG
+                ):
+                    if not self._tracking:
+                        self._tracking = True
+                        on_press()
+                    return True, 0
+
+                if (
+                    event_kind == self._KEY_UP
+                    and self._tracking
+                    and key_code in (self._Q_KEY, self._COMMAND_KEY)
+                ):
+                    self._tracking = False
+                    on_release()
+                    return True, 0
+            except Exception:
+                logger.exception("Command+Q native event filter failed")
+
+            return False, 0
+
+    event_filter = _CommandQHoldFilter()
+    app.installNativeEventFilter(event_filter)
+    # Keep the filter alive for the lifetime of the QApplication.
+    app._command_q_hold_filter = event_filter
+    return True
+
+
 def install_dialog_raiser(app) -> bool:
     """Install an app-wide filter that lifts modal dialogs above the panel.
 

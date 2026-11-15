@@ -1,9 +1,9 @@
 import logging
 import sys
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QEvent, QTimer, Qt
 from PyQt6.QtGui import QKeySequence, QShortcut
-from PyQt6.QtWidgets import QMainWindow
+from PyQt6.QtWidgets import QApplication, QMainWindow
 
 logger = logging.getLogger(__name__)
 
@@ -14,6 +14,7 @@ from .main_window_mfa import MainWindowMFAMixin
 from .main_window_settings import MainWindowSettingsMixin
 from .main_window_views import MainWindowViewsMixin
 from .main_window_windowing import MainWindowWindowingMixin
+from .panel_setup_macos import install_command_q_hold_filter
 
 
 # Feature behaviour is split across the mixins above. We deliberately do NOT
@@ -81,12 +82,75 @@ class ClipboardGUI(QMainWindow):
             self.setWindowFlag(Qt.WindowType.Tool, True)
 
         self._floating_panel_configured = False
+        self._drawer_animation = None
+        self._drawer_hiding = False
+        self._drawer_animating = False
+        self._quit_hold_active = False
+        self._quit_hold_timer = QTimer(self)
+        self._quit_hold_timer.setSingleShot(True)
+        self._quit_hold_timer.setInterval(1000)
+        self._quit_hold_timer.timeout.connect(self._quit_after_hold)
+        app = QApplication.instance()
+        if app is not None:
+            app.installEventFilter(self)
+            install_command_q_hold_filter(
+                app,
+                self._begin_quit_hold,
+                self._cancel_quit_hold,
+            )
 
         self.shortcut_search = QShortcut(QKeySequence("Ctrl+F"), self)
         self.shortcut_search.activated.connect(self.focus_search)
 
         self.shortcut_close = QShortcut(QKeySequence.StandardKey.Close, self)
-        self.shortcut_close.activated.connect(self.close)
+        self.shortcut_close.activated.connect(self.hideToBackground)
+
+    def _begin_quit_hold(self) -> None:
+        if self._quit_hold_active:
+            return
+        self._quit_hold_active = True
+        self._quit_hold_timer.start()
+        from ui.toast import ToastNotification
+
+        ToastNotification(
+            "按住 Command+Q",
+            self,
+            1200,
+        ).show_toast()
+
+    def _cancel_quit_hold(self) -> None:
+        if not self._quit_hold_active:
+            return
+        self._quit_hold_active = False
+        self._quit_hold_timer.stop()
+
+    def _quit_after_hold(self) -> None:
+        if not self._quit_hold_active:
+            return
+        self._quit_hold_active = False
+        QApplication.exit(0)
+
+    def _handle_quit_hold_event(self, event) -> bool:
+        event_type = event.type()
+        if event_type == QEvent.Type.ApplicationDeactivate:
+            self._cancel_quit_hold()
+            return False
+
+        if event_type == QEvent.Type.KeyPress:
+            if (
+                event.key() == Qt.Key.Key_Q
+                and event.modifiers() & Qt.KeyboardModifier.MetaModifier
+                and not event.isAutoRepeat()
+            ):
+                self._begin_quit_hold()
+                return True
+            return False
+
+        if event_type == QEvent.Type.KeyRelease and self._quit_hold_active:
+            if event.key() in (Qt.Key.Key_Q, Qt.Key.Key_Meta):
+                self._cancel_quit_hold()
+                return True
+        return False
 
     def _on_sensitive_state_changed(self, active: bool, _snapshot: str) -> None:
         if active and self.clipboard_manager.sensitive_indicator_enabled:

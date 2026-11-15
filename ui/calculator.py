@@ -486,7 +486,15 @@ class CalculatorWidget(QWidget):
         # 在 CalculatorWidget 的 init_ui 方法中
         self.result_display = CodeEditor()
         self.result_display.setReadOnly(False)
-        self.result_display.setMinimumHeight(240)
+        # Let the editor yield vertical space when an external window manager
+        # temporarily makes the panel shorter. The timestamp row below it must
+        # remain inside the calculator instead of being painted over by the
+        # editor's fixed minimum height.
+        self.result_display.setMinimumHeight(0)
+        self.result_display.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Expanding,
+        )
         # self.result_display.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
 
         # 创建一个容器来包装文本框和按钮
@@ -639,6 +647,11 @@ class CalculatorWidget(QWidget):
         stack_widget.setLayout(QVBoxLayout())
         stack_widget.layout().setContentsMargins(0, 0, 0, 0)
         stack_widget.layout().addWidget(input_container)
+        stack_widget.setMinimumHeight(0)
+        stack_widget.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Expanding,
+        )
 
         # 将整个容器添加到计算器布局
         calc_layout.addWidget(stack_widget, 0, 0, 5, 4)
@@ -670,6 +683,10 @@ class CalculatorWidget(QWidget):
         utc_layout.addWidget(self.utc_display)
 
         date_layout.setContentsMargins(0, 0, 0, 0)
+        date_container.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Fixed,
+        )
         date_layout.addWidget(timestamp_container)
         date_layout.addWidget(utc_container)
 

@@ -1,6 +1,7 @@
 import logging
 
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, Qt, QTimer
+from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import QListWidgetItem, QMainWindow
 
 from .panel_setup_macos import (
@@ -15,8 +16,111 @@ logger = logging.getLogger(__name__)
 
 
 class MainWindowWindowingMixin:
+    _DRAWER_ANIMATION_DURATION_MS = 220
+
+    def _set_locked_size(self, width: int, height: int) -> None:
+        """Change the app-controlled size while keeping user resizing disabled."""
+        self.setMinimumSize(0, 0)
+        self.setMaximumSize(16777215, 16777215)
+        self.resize(width, height)
+        self.setFixedSize(width, height)
+
+    def _drawer_screen_geometry(self):
+        screen = self.screen()
+        if screen is None:
+            screen = QGuiApplication.primaryScreen()
+        if screen is None:
+            return None
+        return screen.geometry()
+
+    def _drawer_window_height(self) -> int:
+        frame_height = self.frameGeometry().height()
+        return frame_height or self.height()
+
+    def _drawer_target_position(self) -> QPoint | None:
+        screen_geometry = self._drawer_screen_geometry()
+        if screen_geometry is None:
+            return None
+        x = screen_geometry.left() + (screen_geometry.width() - self.width()) // 2
+        return QPoint(x, screen_geometry.top())
+
+    def _drawer_hidden_position(self, target: QPoint | None = None) -> QPoint:
+        if target is None:
+            target = self._drawer_target_position()
+        if target is None:
+            target = self.pos()
+        return QPoint(target.x(), target.y() - self._drawer_window_height())
+
+    def _start_drawer_animation(
+        self,
+        start: QPoint,
+        end: QPoint,
+        finished,
+    ) -> None:
+        animation = QPropertyAnimation(self, b"pos", self)
+        animation.setDuration(self._DRAWER_ANIMATION_DURATION_MS)
+        animation.setStartValue(start)
+        animation.setEndValue(end)
+        animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        animation.finished.connect(finished)
+        self._drawer_animation = animation
+        animation.start()
+
+    def _show_drawer(self) -> bool:
+        target = self._drawer_target_position()
+        if target is None:
+            self.show()
+            return False
+
+        animation = getattr(self, "_drawer_animation", None)
+        if animation is not None:
+            animation.stop()
+        self._drawer_animation = None
+        self._drawer_hiding = False
+        self.move(self._drawer_hidden_position(target))
+        self.show()
+        return True
+
+    def _start_drawer_show_animation(self) -> None:
+        """Start after native activation so Cocoa cannot correct the frame mid-flight."""
+        if not getattr(self, "_drawer_animating", False) or self._drawer_hiding:
+            return
+        target = self._drawer_target_position()
+        if target is None:
+            return
+        hidden = self._drawer_hidden_position(target)
+        self.move(hidden)
+        self._start_drawer_animation(
+            hidden,
+            target,
+            lambda: self._finish_drawer_show(target),
+        )
+
+    def _prepare_drawer_show_animation(self) -> None:
+        if not getattr(self, "_drawer_animating", False) or self._drawer_hiding:
+            return
+        # Let pending focus and layout events settle before moving the window.
+        QTimer.singleShot(0, self._start_drawer_show_animation)
+
+    def _finish_drawer_show(self, target: QPoint) -> None:
+        self.move(target)
+        self._drawer_animation = None
+        self._drawer_animating = False
+
+    def _finish_drawer_hide(self) -> None:
+        self.hide()
+        self._drawer_hiding = False
+        self._drawer_animating = False
+        self._drawer_animation = None
+
     def _apply_pending_clipboard_refresh(self) -> None:
         if self.isHidden() or not self.isVisible() or self.isMinimized():
+            return
+
+        if (
+            getattr(self, "_drawer_animating", False)
+            or getattr(self, "_drawer_hiding", False)
+        ):
             return
 
         if not self._has_pending_clipboard_refresh:
@@ -77,13 +181,34 @@ class MainWindowWindowingMixin:
         self._schedule_search_focus()
 
     def hideToBackground(self):
-        self.hide()
+        if not self.isVisible() or getattr(self, "_drawer_hiding", False):
+            return
+
+        target = self._drawer_target_position()
+        if target is None:
+            self.hide()
+            return
+
+        animation = getattr(self, "_drawer_animation", None)
+        if animation is not None:
+            animation.stop()
+        self._drawer_hiding = True
+        self._start_drawer_animation(
+            self.pos(),
+            self._drawer_hidden_position(target),
+            self._finish_drawer_hide,
+        )
 
     def show_and_activate(self):
         # Capture the user's current app BEFORE we take key focus, so paste can
         # hand focus back to it later (see restore_app_focus in the paste path).
         self._frontmost_app = capture_frontmost_app()
-        self.show()
+        is_qt_window = isinstance(self, QMainWindow)
+        should_animate_drawer = False
+        if is_qt_window:
+            should_animate_drawer = self._show_drawer()
+        else:
+            self.show()
         self.setWindowState(
             self.windowState() & ~Qt.WindowState.WindowMinimized
         )
@@ -96,6 +221,9 @@ class MainWindowWindowingMixin:
             self.activateWindow()
         self._apply_pending_clipboard_refresh()
         self._schedule_search_focus()
+        if should_animate_drawer:
+            self._drawer_animating = True
+            QTimer.singleShot(0, self._prepare_drawer_show_animation)
 
     def toggle_visibility(self):
         if self.isVisible():
@@ -134,14 +262,10 @@ class MainWindowWindowingMixin:
         pin_button.blockSignals(False)
 
     def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.old_pos = event.globalPosition().toPoint()
+        self.old_pos = None
 
     def mouseMoveEvent(self, event):
-        if self.old_pos:
-            delta = event.globalPosition().toPoint() - self.old_pos
-            self.move(self.pos() + delta)
-            self.old_pos = event.globalPosition().toPoint()
+        self.old_pos = None
 
     def mouseReleaseEvent(self, event):
         self.old_pos = None
@@ -155,8 +279,7 @@ class MainWindowWindowingMixin:
         self.update_list()
 
     def closeEvent(self, event):
-        event.ignore()
-        self.hide()
+        QMainWindow.closeEvent(self, event)
 
     def hideEvent(self, event):
         if getattr(self, "calculator", None) is not None:
@@ -164,21 +287,19 @@ class MainWindowWindowingMixin:
         QMainWindow.hideEvent(self, event)
 
     def toggle_maximize(self):
-        if self.isMaximized():
-            self.showNormal()
-            self.title_bar.max_button.setText("+")
-        else:
-            self.showMaximized()
-
-    def resizeEvent(self, event):
-        QMainWindow.resizeEvent(self, event)
-        self.background.setGeometry(0, 0, self.width(), self.height())
+        return
 
     def _on_clipboard_item_changed(self, item):
         self._pending_clipboard_item = item
         self._has_pending_clipboard_refresh = True
 
-        if self.isHidden() or not self.isVisible() or self.isMinimized():
+        if (
+            self.isHidden()
+            or not self.isVisible()
+            or self.isMinimized()
+            or getattr(self, "_drawer_animating", False)
+            or getattr(self, "_drawer_hiding", False)
+        ):
             return
 
         self._apply_pending_clipboard_refresh()

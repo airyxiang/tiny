@@ -9,6 +9,10 @@ class MainWindowKeyboardMixin:
         return self.search_input
 
     def eventFilter(self, obj, event):
+        handle_quit_hold_event = getattr(self, "_handle_quit_hold_event", None)
+        if handle_quit_hold_event is not None and handle_quit_hold_event(event):
+            return True
+
         search_inputs = [self.search_input]
         if self.minimal_search_input is not None:
             search_inputs.append(self.minimal_search_input)

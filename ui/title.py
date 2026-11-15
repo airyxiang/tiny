@@ -21,6 +21,8 @@ class CustomTitleBar(QWidget):
         self.close_button = QPushButton("×")
         self.min_button = QPushButton("−")
         self.max_button = QPushButton("+")  # 新增最大化按钮
+        self.max_button.setEnabled(False)
+        self.max_button.setToolTip("窗口大小和位置已锁定")
 
         # 设置按钮样式
         for btn in [self.close_button, self.min_button, self.max_button]:
@@ -140,8 +142,8 @@ class CustomTitleBar(QWidget):
         # 信号连接
         self.opacity_slider.valueChanged.connect(self.update_opacity_value)
         self.opacity_slider.valueChanged.connect(self.parent().setOpacity)
-        self.min_button.clicked.connect(self.parent().showMinimized)
-        self.close_button.clicked.connect(self.parent().close)
+        self.min_button.clicked.connect(self.parent().hideToBackground)
+        self.close_button.clicked.connect(self.parent().hideToBackground)
         self.max_button.clicked.connect(self.parent().toggle_maximize)  # 添加最大化按钮事件
         self.pin_button.clicked.connect(self.parent().toggle_window_top)
         self.settings_button.clicked.connect(self.parent().open_settings)

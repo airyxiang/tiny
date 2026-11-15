@@ -1,4 +1,5 @@
 from PyQt6.QtCore import Qt, QSize
+from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -34,6 +35,12 @@ class MainWindowLayoutMixin:
     def init_ui(self):
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        # The panel docks at the screen top; on notched displays Qt would otherwise
+        # inject the 32px safe area as a top margin once it slides in, shrinking
+        # the central widget.
+        self.setAttribute(
+            Qt.WidgetAttribute.WA_ContentsMarginsRespectsSafeArea, False
+        )
 
         container = QWidget()
         self.setCentralWidget(container)
@@ -58,7 +65,7 @@ class MainWindowLayoutMixin:
         self.right_panel = self._build_right_panel()
         self.middle_layout.addWidget(self.clipboard_panel, 7)
         self.middle_layout.addWidget(self.right_panel, 3)
-        bg_layout.addWidget(self.middle_container)
+        bg_layout.addWidget(self.middle_container, 3)
 
         self.setStyleSheet(BACKGROUND_STYLE)
         self.background.setStyleSheet(BACKGROUND_FRAME_STYLE)
@@ -67,7 +74,7 @@ class MainWindowLayoutMixin:
             clipboard_manager=self.clipboard_manager,
         )
         self.calculator.setStyleSheet(CALCULATOR_STYLE)
-        bg_layout.addWidget(self.calculator)
+        bg_layout.addWidget(self.calculator, 2)
 
         main_layout.addWidget(self.background)
         self._apply_initial_window_geometry()
@@ -298,10 +305,13 @@ class MainWindowLayoutMixin:
         return right_container
 
     def _apply_initial_window_geometry(self) -> None:
-        self.resize(1200, 800)
-        screen = self.screen().geometry()
-        x = (screen.width() - self.width()) // 2
-        y = (screen.height() - self.height()) // 2
+        self._set_locked_size(1200, 820)
+        screen = self.screen() or QGuiApplication.primaryScreen()
+        if screen is None:
+            return
+        geometry = screen.geometry()
+        x = geometry.left() + (geometry.width() - self.width()) // 2
+        y = geometry.top()
         self.move(x, y)
 
     def toggle_minimal_mode(self, enabled: bool) -> None:
@@ -313,13 +323,13 @@ class MainWindowLayoutMixin:
             self.search_input.clear()
             self.minimal_search_input.clear()
             target_width = max(420, self.width() // 2)
-            self.resize(target_width, self.height())
+            self._set_locked_size(target_width, self.height())
         else:
             self._clipboard_view_mode = self._saved_clipboard_view_mode
             self.minimal_search_input.clear()
             if self._normal_size_before_minimal is not None:
                 width, height = self._normal_size_before_minimal
-                self.resize(width, height)
+                self._set_locked_size(width, height)
             self._normal_size_before_minimal = None
 
         self._apply_minimal_mode()
