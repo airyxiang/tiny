@@ -1,6 +1,6 @@
 import time
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QTimer, Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QApplication,
     QDialog,
@@ -16,6 +16,15 @@ from PyQt6.QtWidgets import (
 )
 
 from .styles import CODE_DISPLAY, DIALOG_STYLE
+
+
+class MFACodeDisplay(QLineEdit):
+    clicked = pyqtSignal()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit()
+        event.accept()
 
 
 class MainWindowMFAMixin:
@@ -73,6 +82,7 @@ class MainWindowMFAMixin:
         return code.name
 
     def _clear_mfa_detail(self):
+        self._stop_mfa_code_flash()
         self.mfa_selector.setParent(None)
         layout = self.mfa_list.layout()
         if layout is None:
@@ -134,13 +144,16 @@ class MainWindowMFAMixin:
         self.mfa_selector.setToolTip("选择 2FA 条目")
         header_layout.addWidget(self.mfa_selector, 1)
 
-        code_display = QLineEdit(code.code)
+        code_display = MFACodeDisplay(code.code)
         code_display.setReadOnly(True)
         code_display.setStyleSheet(CODE_DISPLAY)
         code_display.setAlignment(Qt.AlignmentFlag.AlignCenter)
         code_display.setToolTip("单击复制验证码")
-        code_display.mousePressEvent = (
-            lambda _, text=code.code: self._copy_mfa_code(text)
+        code_display.setCursor(Qt.CursorShape.PointingHandCursor)
+        code_display.clicked.connect(
+            lambda text=code.code, display=code_display: self._copy_mfa_code(
+                text, display
+            )
         )
         header_layout.addWidget(code_display)
         row_layout.addLayout(header_layout)
@@ -152,7 +165,7 @@ class MainWindowMFAMixin:
         }
         return row
 
-    def _copy_mfa_code(self, text: str) -> None:
+    def _copy_mfa_code(self, text: str, code_display: QLineEdit) -> None:
         clipboard = QApplication.clipboard()
         previously_blocked = clipboard.signalsBlocked()
         clipboard.blockSignals(True)
@@ -162,7 +175,48 @@ class MainWindowMFAMixin:
             clipboard.blockSignals(previously_blocked)
         from ui.toast import ToastNotification
 
+        self._flash_mfa_code_display(code_display)
         ToastNotification("2FA 验证码已复制", self, 1400).show_toast()
+
+    def _flash_mfa_code_display(self, code_display: QLineEdit) -> None:
+        self._stop_mfa_code_flash()
+        self._mfa_flash_widget = code_display
+        self._mfa_flash_phase = 0
+        self._set_mfa_code_display_flash(True)
+
+        timer = QTimer(self)
+        timer.setInterval(90)
+        timer.timeout.connect(self._advance_mfa_code_flash)
+        timer.start()
+        self._mfa_flash_timer = timer
+
+    def _advance_mfa_code_flash(self) -> None:
+        self._mfa_flash_phase += 1
+        if self._mfa_flash_phase >= 4:
+            self._set_mfa_code_display_flash(False)
+            self._stop_mfa_code_flash()
+            return
+        self._set_mfa_code_display_flash(self._mfa_flash_phase % 2 == 0)
+
+    def _set_mfa_code_display_flash(self, active: bool) -> None:
+        code_display = getattr(self, "_mfa_flash_widget", None)
+        if code_display is None:
+            return
+        flash_style = """
+            background: rgba(10, 132, 255, 0.58);
+            border: 1px solid rgba(120, 200, 255, 0.95);
+            color: white;
+        """ if active else ""
+        code_display.setStyleSheet(CODE_DISPLAY + flash_style)
+
+    def _stop_mfa_code_flash(self) -> None:
+        timer = getattr(self, "_mfa_flash_timer", None)
+        if timer is not None:
+            timer.stop()
+            timer.deleteLater()
+            self._mfa_flash_timer = None
+        self._mfa_flash_widget = None
+        self._mfa_flash_phase = 0
 
     def _update_mfa_progress(self):
         elapsed = int(time.time()) % 30

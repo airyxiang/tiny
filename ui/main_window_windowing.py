@@ -1,7 +1,7 @@
 import logging
 
 from PyQt6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, Qt, QTimer
-from PyQt6.QtGui import QGuiApplication
+from PyQt6.QtGui import QCursor, QGuiApplication
 from PyQt6.QtWidgets import QListWidgetItem, QMainWindow
 
 from .panel_setup_macos import (
@@ -10,6 +10,7 @@ from .panel_setup_macos import (
     configure_floating_panel,
     is_supported as panel_supported,
     set_window_level_pinned,
+    sync_native_window_frame,
 )
 
 logger = logging.getLogger(__name__)
@@ -26,7 +27,9 @@ class MainWindowWindowingMixin:
         self.setFixedSize(width, height)
 
     def _drawer_screen_geometry(self):
-        screen = self.screen()
+        screen = QGuiApplication.screenAt(QCursor.pos())
+        if screen is None:
+            screen = self.screen()
         if screen is None:
             screen = QGuiApplication.primaryScreen()
         if screen is None:
@@ -78,6 +81,7 @@ class MainWindowWindowingMixin:
         self._drawer_animation = None
         self._drawer_hiding = False
         self.move(self._drawer_hidden_position(target))
+        sync_native_window_frame(self)
         self.show()
         return True
 
@@ -212,12 +216,14 @@ class MainWindowWindowingMixin:
         self.setWindowState(
             self.windowState() & ~Qt.WindowState.WindowMinimized
         )
-        self.raise_()
+        if not is_qt_window:
+            self.raise_()
         # A regular/tool window only receives keyboard events while its
         # application is active. The original app was captured above and is
         # restored by the paste path after this panel hides.
         if not activate_window(self):
             # Non-macOS fallback (or pyobjc failure): use Qt activation.
+            self.raise_()
             self.activateWindow()
         self._apply_pending_clipboard_refresh()
         self._schedule_search_focus()

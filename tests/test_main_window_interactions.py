@@ -12,6 +12,7 @@ from ui.main_window_clipboard_actions import MainWindowClipboardActionsMixin
 from ui.main_window_keyboard import MainWindowKeyboardMixin
 from ui.main_window_settings import _build_sensitive_keywords_editor
 from ui.main_window_windowing import MainWindowWindowingMixin
+from ui.styles import CODE_DISPLAY
 
 
 class _DetailCalculator:
@@ -545,6 +546,14 @@ def test_main_window_shows_mfa_dropdown_with_one_shared_progress_bar(
             "progress" not in display
             for display in window.mfa_displays.values()
         )
+
+        code_display = window.mfa_displays[2]["code_display"]
+        QTest.mouseClick(code_display, Qt.MouseButton.LeftButton)
+        assert QApplication.clipboard().text() == code_display.text()
+        assert "rgba(10, 132, 255, 0.58)" in code_display.styleSheet()
+
+        QTest.qWait(450)
+        assert code_display.styleSheet() == CODE_DISPLAY
     finally:
         manager._clipboard_poll_timer.stop()
         window.sensitive_indicator.close()

@@ -141,10 +141,47 @@ def activate_window(widget) -> bool:
         activated = bool(
             app.activateWithOptions_(NS_APP_ACTIVATE_IGNORING_OTHER_APPS)
         )
+        sync_native_window_frame(widget)
         window.makeKeyAndOrderFront_(None)
         return activated
     except Exception:
         logger.exception("Failed to activate native application window")
+        return False
+
+
+def sync_native_window_frame(widget) -> bool:
+    """Mirror Qt's top-left frame position into the Cocoa window before ordering it."""
+    if not _IS_DARWIN or not _PYOBJC_AVAILABLE:
+        return False
+
+    window = _ns_window_from_qt(widget)
+    if window is None:
+        return False
+
+    try:
+        from PyQt6.QtGui import QGuiApplication
+
+        screens = QGuiApplication.screens()
+        if not screens:
+            return False
+
+        virtual_top = min(screen.geometry().top() for screen in screens)
+        virtual_bottom = max(
+            screen.geometry().top() + screen.geometry().height()
+            for screen in screens
+        )
+        qt_frame = widget.frameGeometry()
+        native_frame = window.frame()
+        native_height = float(native_frame.size.height)
+        native_y = (
+            virtual_bottom
+            - (qt_frame.top() - virtual_top)
+            - native_height
+        )
+        window.setFrameOrigin_((float(qt_frame.left()), native_y))
+        return True
+    except Exception:
+        logger.exception("Failed to synchronize Qt and Cocoa window frames")
         return False
 
 
