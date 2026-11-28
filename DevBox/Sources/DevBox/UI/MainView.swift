@@ -27,7 +27,8 @@ struct MainView: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous).fill(Theme.panelBackground)
+            RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous)
+                .fill(state.windowOpacity >= 100 ? Theme.panelOpaqueBackground : Theme.panelBackground)
             RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous).stroke(Theme.panelBorder, lineWidth: 1)
             VStack(spacing: 10) {
                 TitleBarView()

@@ -75,6 +75,7 @@ enum FocusZone: Hashable {
 
     func reloadSettings() {
         settings = AppSettings.load(from: database)
+        windowOpacity = settings.windowOpacity
         evaluateSensitiveState()
         refreshDetailVisibility()
     }

@@ -94,7 +94,8 @@ struct FavoritesSection: View {
 
     private func chip(_ item: ClipboardItem) -> some View {
         let selected = state.selectedFavoriteID == item.id
-        return Text(item.tags.joined(separator: " / "))
+        let label = item.tags.isEmpty ? emptyTagLabel(for: item) : item.tags.joined(separator: " / ")
+        return Text(label)
             .font(.system(size: 13))
             .lineLimit(1)
             .foregroundStyle(selected ? Color.white : Theme.textPrimary)
@@ -111,6 +112,13 @@ struct FavoritesSection: View {
                 Button("修改标签") { state.selectedFavoriteID = item.id; prompt = .rename(item) }
                 Button("取消收藏") { state.removeFavoriteItem(item) }
             }
+    }
+
+    private func emptyTagLabel(for item: ClipboardItem) -> String {
+        let summary = item.content.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !summary.isEmpty else { return "未命名收藏" }
+        let limit = 24
+        return "未命名收藏 · " + (summary.count > limit ? String(summary.prefix(limit - 1)) + "…" : summary)
     }
 
     private func handleDrop(_ providers: [NSItemProvider]) -> Bool {

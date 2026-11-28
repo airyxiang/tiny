@@ -63,6 +63,12 @@ struct SettingsDialog: View {
                 row("启用模块:") { check("计算器 / 转换工具", $draft.calculatorEnabled) }
                 row("") { check("MFA 验证码", $draft.mfaEnabled) }
                 row("") { check("收藏夹", $draft.favoritesEnabled) }
+                row("窗口透明度:") {
+                    HStack(spacing: 8) {
+                        Slider(value: Binding(get: { Double(draft.windowOpacity) }, set: { draft.windowOpacity = Int($0.rounded()) }), in: 20...100, step: 1)
+                        Text("\(draft.windowOpacity)%").frame(width: 42, alignment: .trailing)
+                    }
+                }
             }
             HStack {
                 Spacer()

@@ -47,6 +47,7 @@ struct SettingsDraft: Equatable {
     var calculatorEnabled: Bool
     var mfaEnabled: Bool
     var favoritesEnabled: Bool
+    var windowOpacity: Int
 
     init(_ settings: AppSettings) {
         hotkey = settings.hotkey
@@ -59,6 +60,7 @@ struct SettingsDraft: Equatable {
         calculatorEnabled = settings.calculatorEnabled
         mfaEnabled = settings.mfaEnabled
         favoritesEnabled = settings.favoritesEnabled
+        windowOpacity = settings.windowOpacity
     }
 
     static func keywords(fromText text: String) -> [String] {
@@ -146,6 +148,7 @@ extension AppState {
         if draft.calculatorEnabled != old.calculatorEnabled { put("feature_calculator", flag(draft.calculatorEnabled)) }
         if draft.mfaEnabled != old.mfaEnabled { put("feature_mfa", flag(draft.mfaEnabled)) }
         if draft.favoritesEnabled != old.favoritesEnabled { put("feature_favorites", flag(draft.favoritesEnabled)) }
+        if draft.windowOpacity != old.windowOpacity { put(keys.windowOpacity, String(draft.windowOpacity)) }
         reloadSettings()
 
         let hotkey = draft.hotkey.trimmingCharacters(in: .whitespacesAndNewlines)

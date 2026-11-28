@@ -12,6 +12,7 @@ struct AppSettings: Equatable {
     var calculatorEnabled = false
     var mfaEnabled = true
     var favoritesEnabled = true
+    var windowOpacity = 80
 
     static let keys = (
         maxItems: "max_items",
@@ -22,7 +23,8 @@ struct AppSettings: Equatable {
         sensitiveIndicatorEnabled: "sensitive_indicator_enabled",
         sensitiveIndicatorCorner: "sensitive_indicator_corner",
         shiftEnterPlain: "shift_enter_plain",
-        windowPinned: "window_pinned"
+        windowPinned: "window_pinned",
+        windowOpacity: "window_opacity"
     )
 
     static let validCorners: Set<String> = ["top-left", "top-right", "bottom-left", "bottom-right"]
@@ -48,6 +50,9 @@ struct AppSettings: Equatable {
         }
         settings.shiftEnterPlain = flag(keys.shiftEnterPlain, default: true)
         settings.windowPinned = flag(keys.windowPinned, default: true)
+        if let value = raw(keys.windowOpacity).flatMap({ Int($0) }) {
+            settings.windowOpacity = min(100, max(20, value))
+        }
         settings.calculatorEnabled = flag("feature_calculator", default: false)
         settings.mfaEnabled = flag("feature_mfa", default: true)
         settings.favoritesEnabled = flag("feature_favorites", default: true)

@@ -20,6 +20,8 @@ struct CalculatorPanel: View {
         .background(CalcWindowVisibilityObserver { model.windowVisibilityChanged($0) })
         .onAppear(perform: wire)
         .onChange(of: state.detailRevision) { _, _ in sync() }
+        .onChange(of: state.selectedItemID) { _, _ in sync() }
+        .onChange(of: state.selectedFavoriteID) { _, _ in sync() }
     }
 
     private func wire() {
@@ -37,7 +39,7 @@ struct CalculatorPanel: View {
     }
 
     private func sync() {
-        guard let item = state.detailItem else {
+        guard let item = state.detailItem ?? state.selectedItem ?? state.selectedFavorite else {
             model.clearSource()
             return
         }

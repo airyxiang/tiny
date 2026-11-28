@@ -10,6 +10,7 @@ enum Theme {
 
     /// `#background`: rgba(28,28,30,0.88), 1px border white 16%, radius 14
     static let panelBackground = Color(red: 28 / 255, green: 28 / 255, blue: 30 / 255).opacity(0.88)
+    static let panelOpaqueBackground = Color(red: 28 / 255, green: 28 / 255, blue: 30 / 255)
     static let panelBorder = Color.white.opacity(0.16)
     static let panelRadius: CGFloat = 14
 
