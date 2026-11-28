@@ -27,25 +27,67 @@ final class Database {
                 .appendingPathComponent("devbox.db")
         }
         try FileManager.default.createDirectory(at: self.path.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let targetExisted = FileManager.default.fileExists(atPath: self.path.path)
+        if !targetExisted {
+            let home = FileManager.default.homeDirectoryForCurrentUser
+            let candidates = [
+                home.appendingPathComponent("Library/Application Support/clip-panel/devbox.db"),
+                self.path.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("instance/devbox.db")
+            ]
+            if let source = candidates.first(where: { FileManager.default.fileExists(atPath: $0.path) }) {
+                try? FileManager.default.copyItem(at: source, to: self.path)
+            }
+        }
         if sqlite3_open(self.path.path, &handle) != SQLITE_OK {
             throw DatabaseError.open(String(cString: sqlite3_errmsg(handle)))
         }
-        try migrateLegacyIfNeeded()
         try initializeSchema()
+        if targetExisted { try migrateLegacyIfNeeded() }
     }
 
     deinit { sqlite3_close(handle) }
 
     private func migrateLegacyIfNeeded() throws {
-        guard !FileManager.default.fileExists(atPath: path.path) else { return }
         let home = FileManager.default.homeDirectoryForCurrentUser
         let candidates = [
             home.appendingPathComponent("Library/Application Support/clip-panel/devbox.db"),
             path.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("instance/devbox.db")
         ]
-        if let source = candidates.first(where: { FileManager.default.fileExists(atPath: $0.path) }) {
-            try? FileManager.default.copyItem(at: source, to: path)
+        guard let source = candidates.first(where: {
+            FileManager.default.fileExists(atPath: $0.path) && $0.path != path.path
+        }) else { return }
+        let marker = "legacy_favorites_migrated_v1"
+        if try setting(marker) != nil { return }
+
+        var sourceHandle: OpaquePointer?
+        guard sqlite3_open_v2(source.path, &sourceHandle, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else {
+            if let sourceHandle { sqlite3_close(sourceHandle) }
+            return
         }
+        defer { sqlite3_close(sourceHandle) }
+
+        var statement: OpaquePointer?
+        let sql = "SELECT content,content_type,timestamp,tags,pinned,encrypted,content_hash FROM favorite_items"
+        guard sqlite3_prepare_v2(sourceHandle, sql, -1, &statement, nil) == SQLITE_OK else { return }
+        defer { sqlite3_finalize(statement) }
+        while sqlite3_step(statement) == SQLITE_ROW {
+            let content = Self.columnString(statement!, 0)
+            let contentType = Self.columnString(statement!, 1)
+            let timestamp = Self.columnString(statement!, 2)
+            let tags = Self.columnString(statement!, 3)
+            let pinned = sqlite3_column_int(statement!, 4)
+            let encrypted = sqlite3_column_int(statement!, 5)
+            let contentHash = sqlite3_column_text(statement!, 6).map { String(cString: $0) }
+            var exists = false
+            if let contentHash {
+                try query("SELECT 1 FROM favorite_items WHERE content_hash=? LIMIT 1", bindings: [Self.text(1, contentHash)]) { _ in exists = true }
+            } else {
+                try query("SELECT 1 FROM favorite_items WHERE content=? AND content_type=? AND timestamp=? AND tags=? LIMIT 1", bindings: [Self.text(1, content), Self.text(2, contentType), Self.text(3, timestamp), Self.text(4, tags)]) { _ in exists = true }
+            }
+            if exists { continue }
+            _ = try exec("INSERT INTO favorite_items(content,content_type,timestamp,tags,pinned,encrypted,content_hash) VALUES(?,?,?,?,?,?,?)", bindings: [Self.text(1, content), Self.text(2, contentType), Self.text(3, timestamp), Self.text(4, tags), Self.int(5, Int64(pinned)), Self.int(6, Int64(encrypted)), Self.text(7, contentHash)])
+        }
+        try setSetting(marker, "1")
     }
 
     private func initializeSchema() throws {
