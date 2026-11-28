@@ -1,0 +1,233 @@
+import AppKit
+import CryptoKit
+import Foundation
+
+protocol ImageTextStore: AnyObject {
+    func cachedImageText(hash: String) -> ImageTextExtraction?
+    func saveImageText(_ extraction: ImageTextExtraction)
+}
+
+struct ToolSectionState: Equatable {
+    static let idleStatus = "展开后按需计算"
+    var text = ""
+    var status = idleStatus
+    var canCopy: Bool { !text.isEmpty }
+}
+
+/// State machine behind "语言与识别" (ports `ui/language_tools.py::LanguageToolsWidget`).
+/// Work only runs while the panel is visible, the group is expanded and the section is expanded.
+@MainActor
+final class LanguageToolsModel: ObservableObject {
+    enum Kind: Hashable { case translation, ocr }
+
+    @Published private(set) var groupExpanded = false
+    @Published private(set) var translationExpanded = false
+    @Published private(set) var ocrExpanded = false
+    @Published private(set) var translation = ToolSectionState()
+    @Published private(set) var ocr = ToolSectionState()
+    @Published private(set) var directionLabel = "自动判断中英方向"
+
+    private(set) var isVisible = false
+    private var content = ""
+    private var contentType: ClipboardContentType = .text
+    private var itemID: Int64?
+    private var contentHash = ""
+    private var swapped = false
+    private var tokens: [Kind: Int] = [.translation: 0, .ocr: 0]
+    private var tasks: [Kind: Task<Void, Never>] = [:]
+
+    private let ocrService: ImageTextRecognizing
+    private let translator: TextTranslating
+    private weak var store: ImageTextStore?
+    private let pngData: (String) -> Data?
+    var copyText: (String) -> Void = { text in
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    init(
+        ocr: ImageTextRecognizing = VisionOCRService(),
+        translator: TextTranslating,
+        store: ImageTextStore? = nil,
+        pngData: @escaping (String) -> Data? = LanguageToolsModel.defaultPNG
+    ) {
+        self.ocrService = ocr
+        self.translator = translator
+        self.store = store
+        self.pngData = pngData
+    }
+
+    nonisolated static func defaultPNG(_ payload: String) -> Data? {
+        guard let image = ImageCodec.image(from: payload) else { return nil }
+        return ImageCodec.pngData(from: image)
+    }
+
+    func attach(store: ImageTextStore?) { self.store = store }
+
+    // MARK: Source
+
+    func setSource(content: String, contentType: ClipboardContentType?, itemID: Int64?, contentHash: String?) {
+        cancelAllTasks()
+        self.content = content
+        self.contentType = contentType ?? .text
+        self.itemID = itemID
+        self.contentHash = contentHash ?? ""
+        if self.contentHash.isEmpty, self.contentType == .image, !content.isEmpty {
+            self.contentHash = SHA256.hash(data: Data(content.utf8)).map { String(format: "%02x", $0) }.joined()
+        }
+        swapped = false
+        translation = ToolSectionState()
+        ocr = ToolSectionState()
+        updateDirectionLabel()
+        startEligibleTasks()
+    }
+
+    // MARK: Visibility and expansion
+
+    func setVisible(_ visible: Bool) {
+        guard visible != isVisible else { return }
+        isVisible = visible
+        if visible { startEligibleTasks() } else { cancelAllTasks() }
+    }
+
+    func setGroupExpanded(_ expanded: Bool) {
+        guard expanded != groupExpanded else { return }
+        groupExpanded = expanded
+        if expanded { startEligibleTasks() } else { cancelAllTasks() }
+    }
+
+    func setExpanded(_ kind: Kind, _ expanded: Bool) {
+        switch kind {
+        case .translation:
+            guard expanded != translationExpanded else { return }
+            translationExpanded = expanded
+        case .ocr:
+            guard expanded != ocrExpanded else { return }
+            ocrExpanded = expanded
+        }
+        if isActive(kind) { startTask(kind) } else { cancelTask(kind) }
+    }
+
+    func swapDirection() {
+        swapped.toggle()
+        updateDirectionLabel()
+        if isActive(.translation) { startTask(.translation) }
+    }
+
+    func copyResult(_ kind: Kind) {
+        let text = kind == .translation ? translation.text : ocr.text
+        if !text.isEmpty { copyText(text) }
+    }
+
+    // MARK: Tasks
+
+    func isActive(_ kind: Kind) -> Bool {
+        isVisible && groupExpanded && (kind == .translation ? translationExpanded : ocrExpanded)
+    }
+
+    private func startEligibleTasks() {
+        for kind in [Kind.translation, .ocr] where isActive(kind) { startTask(kind) }
+    }
+
+    private func startTask(_ kind: Kind) {
+        cancelTask(kind)
+        let token = tokens[kind] ?? 0
+        switch kind {
+        case .translation: startTranslation(token)
+        case .ocr: startOCR(token)
+        }
+    }
+
+    private func cancelTask(_ kind: Kind) {
+        tokens[kind, default: 0] += 1
+        tasks.removeValue(forKey: kind)?.cancel()
+    }
+
+    private func cancelAllTasks() {
+        for kind in Array(tasks.keys) { cancelTask(kind) }
+    }
+
+    private func startTranslation(_ token: Int) {
+        guard contentType == .text || contentType == .url else {
+            translation = ToolSectionState(status: "请选择文本内容")
+            return
+        }
+        let text = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else {
+            translation = ToolSectionState(status: "当前文本为空")
+            return
+        }
+        let (source, target) = TranslationDirection.languages(for: content, swapped: swapped)
+        translation = ToolSectionState(status: "正在使用 Apple 本地翻译…")
+        tasks[.translation] = Task { [weak self, translator] in
+            let outcome = await translator.translate(text: text, source: source, target: target)
+            self?.finishTranslation(token, outcome)
+        }
+    }
+
+    private func startOCR(_ token: Int) {
+        guard contentType == .image else {
+            ocr = ToolSectionState(status: "请选择图片或截图")
+            return
+        }
+        guard !contentHash.isEmpty else {
+            ocr = ToolSectionState(status: "图片缺少内容哈希，无法缓存识别结果")
+            return
+        }
+        if let cached = store?.cachedImageText(hash: contentHash) {
+            ocr = ToolSectionState(text: cached.text, status: cached.text.isEmpty ? "本地记录：未识别到文字" : "已读取本地识别结果")
+            return
+        }
+        guard let png = pngData(content), !png.isEmpty else {
+            ocr = ToolSectionState(status: "无法读取当前图片")
+            return
+        }
+        ocr = ToolSectionState(status: "正在使用 Apple Vision 提取文字…")
+        tasks[.ocr] = Task { [weak self, ocrService] in
+            do {
+                let result = try await ocrService.recognize(png: png)
+                self?.finishOCR(token, result)
+            } catch {
+                self?.fail(.ocr, token, error.localizedDescription)
+            }
+        }
+    }
+
+    private func finishTranslation(_ token: Int, _ outcome: TranslationOutcome) {
+        guard token == tokens[.translation], isActive(.translation) else { return }
+        tasks.removeValue(forKey: .translation)
+        switch outcome {
+        case .ok(let text): translation = ToolSectionState(text: text, status: "翻译完成")
+        case .cancelled: translation = ToolSectionState(status: "翻译已取消")
+        case .unsupported: translation = ToolSectionState(status: "当前系统不支持中英本地翻译")
+        case .downloadRequired: translation = ToolSectionState(status: "需要先下载中英翻译语言包")
+        case .failed(let message): translation = ToolSectionState(status: message.isEmpty ? "翻译失败" : message)
+        }
+    }
+
+    private func finishOCR(_ token: Int, _ result: OCRResult) {
+        guard token == tokens[.ocr], isActive(.ocr) else { return }
+        tasks.removeValue(forKey: .ocr)
+        if !contentHash.isEmpty {
+            store?.saveImageText(ImageTextExtraction(
+                contentHash: contentHash,
+                text: result.text,
+                engine: result.engine,
+                engineVersion: result.engineVersion,
+                updatedAt: Date()
+            ))
+        }
+        ocr = ToolSectionState(text: result.text, status: result.text.isEmpty ? "未识别到文字" : "文字提取完成")
+    }
+
+    private func fail(_ kind: Kind, _ token: Int, _ message: String) {
+        guard token == tokens[kind], isActive(kind) else { return }
+        tasks.removeValue(forKey: kind)
+        let state = ToolSectionState(status: message.isEmpty ? "处理失败" : message)
+        if kind == .translation { translation = state } else { ocr = state }
+    }
+
+    private func updateDirectionLabel() {
+        directionLabel = TranslationDirection.label(for: content, swapped: swapped)
+    }
+}

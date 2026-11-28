@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>DevBox</string><key>CFBundleDisplayName</key><string>DevBox</string>
+<key>CFBundleIdentifier</key><string>com.airyxiang.devbox</string><key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleIconFile</key><string>DevBoxLogo.png</string>
+<key>CFBundleVersion</key><string>1.0.0</string><key>CFBundleShortVersionString</key><string>1.0.0</string>
+<key>LSMinimumSystemVersion</key><string>15.0</string><key>LSBackgroundOnly</key><false/>
+<key>NSHighResolutionCapable</key><true/><key>NSAccessibilityUsageDescription</key><string>DevBox 需要辅助功能权限来支持全局快捷键和快速粘贴。</string>
+<key>NSAppleEventsUsageDescription</key><string>DevBox 需要激活上一个应用以完成快速粘贴。</string>
+</dict></plist>
