@@ -19,6 +19,7 @@ struct CalculatorPanel: View {
         .surface(radius: 14)
         .background(CalcWindowVisibilityObserver { model.windowVisibilityChanged($0) })
         .onAppear(perform: wire)
+        .onChange(of: state.detailItem) { _, _ in sync() }
         .onChange(of: state.detailRevision) { _, _ in sync() }
         .onChange(of: state.selectedItemID) { _, _ in sync() }
         .onChange(of: state.selectedFavoriteID) { _, _ in sync() }
