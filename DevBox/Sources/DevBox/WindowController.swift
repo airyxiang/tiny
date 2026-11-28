@@ -59,7 +59,7 @@ final class DevBoxPanel: NSPanel {
     }
 
     private func targetFrame(width: CGFloat, height: CGFloat, on screen: NSScreen?) -> NSRect {
-        let frame = screen?.frame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let frame = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let w = min(width, frame.width)
         let h = min(height, frame.height)
         return NSRect(x: frame.minX + ((frame.width - w) / 2).rounded(.down), y: frame.maxY - h, width: w, height: h)
