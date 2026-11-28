@@ -461,10 +461,12 @@ enum FocusZone: Hashable {
 
     private func copyAndTouchQuick(_ item: ClipboardItem) { copy(item) }
 
-    func handleListKey(_ press: KeyPress) -> KeyPress.Result {
+    func handleListKey(_ press: KeyPress, columns: Int = 1) -> KeyPress.Result {
         switch press.key {
-        case .upArrow: moveSelection(by: -1); return .handled
-        case .downArrow: moveSelection(by: 1); return .handled
+        case .leftArrow: moveSelection(by: -1); return .handled
+        case .rightArrow: moveSelection(by: 1); return .handled
+        case .upArrow: moveSelection(by: -max(1, columns)); return .handled
+        case .downArrow: moveSelection(by: max(1, columns)); return .handled
         case .escape: WindowController.shared.hide(); return .handled
         case .return:
             guard let item = selectedItem else { return .handled }

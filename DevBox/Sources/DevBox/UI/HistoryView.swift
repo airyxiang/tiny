@@ -182,6 +182,7 @@ private struct EmptyStateCard: View {
 struct HistoryList: View {
     @EnvironmentObject var state: AppState
     var focus: FocusState<FocusZone?>.Binding
+    @State private var navigationColumns = 1
 
     private let itemHeight: CGFloat = 96
 
@@ -228,13 +229,14 @@ struct HistoryList: View {
                     withAnimation(.easeOut(duration: 0.12)) { scroller.scrollTo(id) }
                 }
             }
+            .onChange(of: layout.columns) { _, columns in navigationColumns = columns }
         }
         .padding(8)
         .surface()
         .focusable()
         .focusEffectDisabled()
         .focused(focus, equals: .list)
-        .onKeyPress(phases: [.down, .repeat]) { state.handleListKey($0) }
+        .onKeyPress(phases: [.down, .repeat]) { state.handleListKey($0, columns: navigationColumns) }
     }
 
     struct Layout { var columns: Int; var itemWidth: CGFloat; var spacing: CGFloat; var padding: CGFloat }
