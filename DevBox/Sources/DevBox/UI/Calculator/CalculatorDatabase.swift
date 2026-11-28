@@ -21,7 +21,7 @@ extension Database {
     }
 
     func saveImageTextExtraction(_ extraction: ImageTextExtraction) {
-        try? exec(
+        _ = try? exec(
             """
             INSERT INTO image_text_extractions(content_hash,extracted_text,engine,engine_version,updated_at)
             VALUES(?,?,?,?,?)

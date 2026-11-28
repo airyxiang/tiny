@@ -1,4 +1,4 @@
-import AppKit
+@preconcurrency import AppKit
 import SwiftUI
 
 final class DevBoxPanel: NSPanel {
@@ -145,7 +145,7 @@ final class DevBoxPanel: NSPanel {
 
     func paste() {
         hideImmediately()
-        previousApp?.activate(options: [.activateIgnoringOtherApps])
+        previousApp?.activate(options: [])
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
             let source = CGEventSource(stateID: .combinedSessionState)
             let down = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: true)
@@ -162,30 +162,37 @@ final class DevBoxPanel: NSPanel {
     private func installKeyMonitor() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
             guard let self, event.window === self.panel else { return event }
-            return MainActor.assumeIsolated { self.handle(event) }
+            let type = event.type
+            let modifiers = event.modifierFlags
+            let characters = event.charactersIgnoringModifiers
+            let isRepeat = event.isARepeat
+            let handled = MainActor.assumeIsolated {
+                self.handle(type: type, modifiers: modifiers, characters: characters, isRepeat: isRepeat)
+            }
+            return handled ? nil : event
         }
     }
 
-    private func handle(_ event: NSEvent) -> NSEvent? {
-        switch event.type {
+    private func handle(type: NSEvent.EventType, modifiers: NSEvent.ModifierFlags, characters: String?, isRepeat: Bool) -> Bool {
+        switch type {
         case .keyDown:
-            guard event.modifierFlags.intersection(.deviceIndependentFlagsMask).contains(.command) else { return event }
-            switch event.charactersIgnoringModifiers?.lowercased() {
+            guard modifiers.intersection(.deviceIndependentFlagsMask).contains(.command) else { return false }
+            switch characters?.lowercased() {
             case "q":
-                if !event.isARepeat { beginQuitHold() }
-                return nil
-            case "w": hide(); return nil
-            case "f": focusSearch(); return nil
-            default: return event
+                if !isRepeat { beginQuitHold() }
+                return true
+            case "w": hide(); return true
+            case "f": focusSearch(); return true
+            default: return false
             }
         case .keyUp:
-            if event.charactersIgnoringModifiers?.lowercased() == "q" { cancelQuitHold() }
-            return event
+            if characters?.lowercased() == "q" { cancelQuitHold() }
+            return false
         case .flagsChanged:
-            if !event.modifierFlags.contains(.command) { cancelQuitHold() }
-            return event
+            if !modifiers.contains(.command) { cancelQuitHold() }
+            return false
         default:
-            return event
+            return false
         }
     }
 
