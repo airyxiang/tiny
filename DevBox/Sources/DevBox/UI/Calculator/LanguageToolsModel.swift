@@ -8,14 +8,13 @@ protocol ImageTextStore: AnyObject {
 }
 
 struct ToolSectionState: Equatable {
-    static let idleStatus = "展开后按需计算"
+    static let idleStatus = "等待内容"
     var text = ""
     var status = idleStatus
     var canCopy: Bool { !text.isEmpty }
 }
 
-/// State machine behind "语言与识别" (ports `ui/language_tools.py::LanguageToolsWidget`).
-/// Work only runs while the panel is visible, the group is expanded and the section is expanded.
+/// State machine behind the always-visible translation and OCR tools.
 @MainActor
 final class LanguageToolsModel: ObservableObject {
     enum Kind: Hashable { case translation, ocr }
@@ -26,6 +25,7 @@ final class LanguageToolsModel: ObservableObject {
     @Published private(set) var translation = ToolSectionState()
     @Published private(set) var ocr = ToolSectionState()
     @Published private(set) var directionLabel = "自动判断中英方向"
+    @Published private(set) var activeKind: Kind = .translation
 
     private(set) var isVisible = false
     private var content = ""
@@ -70,6 +70,7 @@ final class LanguageToolsModel: ObservableObject {
         cancelAllTasks()
         self.content = content
         self.contentType = contentType ?? .text
+        activeKind = self.contentType == .image ? .ocr : .translation
         self.itemID = itemID
         self.contentHash = contentHash ?? ""
         if self.contentHash.isEmpty, self.contentType == .image, !content.isEmpty {
@@ -122,11 +123,12 @@ final class LanguageToolsModel: ObservableObject {
     // MARK: Tasks
 
     func isActive(_ kind: Kind) -> Bool {
-        isVisible && groupExpanded && (kind == .translation ? translationExpanded : ocrExpanded)
+        isVisible && kind == activeKind
     }
 
     private func startEligibleTasks() {
-        for kind in [Kind.translation, .ocr] where isActive(kind) { startTask(kind) }
+        guard isVisible else { return }
+        startTask(activeKind)
     }
 
     private func startTask(_ kind: Kind) {
@@ -149,16 +151,16 @@ final class LanguageToolsModel: ObservableObject {
 
     private func startTranslation(_ token: Int) {
         guard contentType == .text || contentType == .url else {
-            translation = ToolSectionState(status: "请选择文本内容")
+            translation = ToolSectionState(status: UIStrings.text("请选择文本内容", "Select text content"))
             return
         }
         let text = content.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else {
-            translation = ToolSectionState(status: "当前文本为空")
+            translation = ToolSectionState(status: UIStrings.text("当前文本为空", "Current text is empty"))
             return
         }
         let (source, target) = TranslationDirection.languages(for: content, swapped: swapped)
-        translation = ToolSectionState(status: "正在使用 Apple 本地翻译…")
+        translation = ToolSectionState(status: UIStrings.text("正在使用 Apple 本地翻译…", "Using Apple on-device translation…"))
         tasks[.translation] = Task { [weak self, translator] in
             let outcome = await translator.translate(text: text, source: source, target: target)
             self?.finishTranslation(token, outcome)
@@ -167,22 +169,22 @@ final class LanguageToolsModel: ObservableObject {
 
     private func startOCR(_ token: Int) {
         guard contentType == .image else {
-            ocr = ToolSectionState(status: "请选择图片或截图")
+            ocr = ToolSectionState(status: UIStrings.text("请选择图片或截图", "Select an image or screenshot"))
             return
         }
         guard !contentHash.isEmpty else {
-            ocr = ToolSectionState(status: "图片缺少内容哈希，无法缓存识别结果")
+            ocr = ToolSectionState(status: UIStrings.text("图片缺少内容哈希，无法缓存识别结果", "Image has no content hash; OCR result cannot be cached"))
             return
         }
         if let cached = store?.cachedImageText(hash: contentHash) {
-            ocr = ToolSectionState(text: cached.text, status: cached.text.isEmpty ? "本地记录：未识别到文字" : "已读取本地识别结果")
+            ocr = ToolSectionState(text: cached.text, status: cached.text.isEmpty ? UIStrings.text("本地记录：未识别到文字", "Local record: no text detected") : UIStrings.text("已读取本地识别结果", "Loaded cached OCR result"))
             return
         }
         guard let png = pngData(content), !png.isEmpty else {
-            ocr = ToolSectionState(status: "无法读取当前图片")
+            ocr = ToolSectionState(status: UIStrings.text("无法读取当前图片", "Unable to read the current image"))
             return
         }
-        ocr = ToolSectionState(status: "正在使用 Apple Vision 提取文字…")
+        ocr = ToolSectionState(status: UIStrings.text("正在使用 Apple Vision 提取文字…", "Extracting text with Apple Vision…"))
         tasks[.ocr] = Task { [weak self, ocrService] in
             do {
                 let result = try await ocrService.recognize(png: png)
@@ -197,11 +199,11 @@ final class LanguageToolsModel: ObservableObject {
         guard token == tokens[.translation], isActive(.translation) else { return }
         tasks.removeValue(forKey: .translation)
         switch outcome {
-        case .ok(let text): translation = ToolSectionState(text: text, status: "翻译完成")
-        case .cancelled: translation = ToolSectionState(status: "翻译已取消")
-        case .unsupported: translation = ToolSectionState(status: "当前系统不支持中英本地翻译")
-        case .downloadRequired: translation = ToolSectionState(status: "需要先下载中英翻译语言包")
-        case .failed(let message): translation = ToolSectionState(status: message.isEmpty ? "翻译失败" : message)
+        case .ok(let text): translation = ToolSectionState(text: text, status: UIStrings.text("翻译完成", "Translation complete"))
+        case .cancelled: translation = ToolSectionState(status: UIStrings.text("翻译已取消", "Translation cancelled"))
+        case .unsupported: translation = ToolSectionState(status: UIStrings.text("当前系统不支持中英本地翻译", "This system does not support Chinese-English on-device translation"))
+        case .downloadRequired: translation = ToolSectionState(status: UIStrings.text("需要先下载中英翻译语言包", "Download the Chinese-English language pack first"))
+        case .failed(let message): translation = ToolSectionState(status: message.isEmpty ? UIStrings.text("翻译失败", "Translation failed") : message)
         }
     }
 
@@ -217,13 +219,13 @@ final class LanguageToolsModel: ObservableObject {
                 updatedAt: Date()
             ))
         }
-        ocr = ToolSectionState(text: result.text, status: result.text.isEmpty ? "未识别到文字" : "文字提取完成")
+        ocr = ToolSectionState(text: result.text, status: result.text.isEmpty ? UIStrings.text("未识别到文字", "No text detected") : UIStrings.text("文字提取完成", "Text extraction complete"))
     }
 
     private func fail(_ kind: Kind, _ token: Int, _ message: String) {
         guard token == tokens[kind], isActive(kind) else { return }
         tasks.removeValue(forKey: kind)
-        let state = ToolSectionState(status: message.isEmpty ? "处理失败" : message)
+        let state = ToolSectionState(status: message.isEmpty ? UIStrings.text("处理失败", "Processing failed") : message)
         if kind == .translation { translation = state } else { ocr = state }
     }
 

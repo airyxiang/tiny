@@ -75,6 +75,7 @@ enum FocusZone: Hashable {
 
     func reloadSettings() {
         settings = AppSettings.load(from: database)
+        UIStrings.language = settings.language
         windowOpacity = settings.windowOpacity
         evaluateSensitiveState()
         refreshDetailVisibility()
@@ -240,6 +241,22 @@ enum FocusZone: Hashable {
         guard !list.isEmpty else { return }
         let current = list.firstIndex { $0.id == selectedItemID }
         let next = current.map { min(max($0 + offset, 0), list.count - 1) } ?? (offset >= 0 ? 0 : list.count - 1)
+        select(list[next])
+        if next >= list.count - 3 { loadMoreIfNeeded() }
+    }
+
+    /// Moves by whole rows in a grid with `columns` columns, keeping the column; stays put past the first/last row.
+    func moveSelection(rows: Int, columns: Int) {
+        let list = visibleItems
+        guard !list.isEmpty else { return }
+        guard let current = list.firstIndex(where: { $0.id == selectedItemID }) else {
+            select(rows >= 0 ? list[0] : list[list.count - 1])
+            return
+        }
+        let columns = max(1, columns)
+        let targetRow = current / columns + rows
+        guard targetRow >= 0, targetRow <= (list.count - 1) / columns else { return }
+        let next = min(targetRow * columns + current % columns, list.count - 1)
         select(list[next])
         if next >= list.count - 3 { loadMoreIfNeeded() }
     }
@@ -466,8 +483,8 @@ enum FocusZone: Hashable {
         switch press.key {
         case .leftArrow: moveSelection(by: -1); return .handled
         case .rightArrow: moveSelection(by: 1); return .handled
-        case .upArrow: moveSelection(by: -max(1, columns)); return .handled
-        case .downArrow: moveSelection(by: max(1, columns)); return .handled
+        case .upArrow: moveSelection(rows: -1, columns: columns); return .handled
+        case .downArrow: moveSelection(rows: 1, columns: columns); return .handled
         case .escape: WindowController.shared.hide(); return .handled
         case .return:
             guard let item = selectedItem else { return .handled }
@@ -492,6 +509,8 @@ enum FocusZone: Hashable {
 
     func handleFavoritesKey(_ press: KeyPress) -> KeyPress.Result {
         switch press.key {
+        case .leftArrow: moveFavoriteSelection(by: -1); return .handled
+        case .rightArrow: moveFavoriteSelection(by: 1); return .handled
         case .upArrow: moveFavoriteSelection(by: -1); return .handled
         case .downArrow:
             let list = visibleFavorites

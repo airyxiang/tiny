@@ -229,7 +229,7 @@ struct HistoryList: View {
                     withAnimation(.easeOut(duration: 0.12)) { scroller.scrollTo(id) }
                 }
             }
-            .onChange(of: layout.columns) { _, columns in navigationColumns = columns }
+            .onChange(of: layout.columns, initial: true) { _, columns in navigationColumns = columns }
         }
         .padding(8)
         .surface()
@@ -274,13 +274,13 @@ struct HistoryList: View {
     }
 
     @ViewBuilder private func menu(for item: ClipboardItem) -> some View {
-        Button("以纯文本复制") { state.copyPlain(item) }.disabled(!item.isTextual)
-        Button("以纯文本粘贴") { state.pastePlain(item) }.disabled(!item.isTextual)
+        Button(UIStrings.text("以纯文本复制", "Copy as plain text")) { state.copyPlain(item) }.disabled(!item.isTextual)
+        Button(UIStrings.text("以纯文本粘贴", "Paste as plain text")) { state.pastePlain(item) }.disabled(!item.isTextual)
         if item.isTextual {
             Divider()
-            Button("JSON 美化") { state.applyTextClean(item, kind: .jsonPretty) }
-            Button("JSON 压缩") { state.applyTextClean(item, kind: .jsonMinify) }
-            Button("去除多余空白") { state.applyTextClean(item, kind: .trim) }
+            Button(UIStrings.text("JSON 美化", "Pretty-print JSON")) { state.applyTextClean(item, kind: .jsonPretty) }
+            Button(UIStrings.text("JSON 压缩", "Minify JSON")) { state.applyTextClean(item, kind: .jsonMinify) }
+            Button(UIStrings.text("去除多余空白", "Trim whitespace")) { state.applyTextClean(item, kind: .trim) }
         }
     }
 }
@@ -319,20 +319,20 @@ struct FilterRow: View {
 
     var body: some View {
         HStack(spacing: 30) {
-            FilterCheckbox(title: "全部", checked: state.typeFilters.isEmpty) { state.typeFilters = [] }
+            FilterCheckbox(title: UIStrings.text("全部", "All"), checked: state.typeFilters.isEmpty) { state.typeFilters = [] }
             ForEach(TypeFilter.allCases) { filter in
                 FilterCheckbox(title: filter.title, checked: state.typeFilters.contains(filter)) { state.toggleFilter(filter) }
             }
             Spacer(minLength: 0)
             Button { state.toggleViewMode() } label: {
-                Text(state.viewMode == .cards ? "卡片" : "列表")
+                Text(state.viewMode == .cards ? UIStrings.text("卡片", "Cards") : UIStrings.text("列表", "List"))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 8)
                     .frame(minHeight: 22)
                     .background(state.viewMode == .list ? Color.white.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 4))
             }
             .buttonStyle(HoverButtonStyle(radius: 4))
-            .help("切换视图")
+            .help(UIStrings.text("切换视图", "Switch view"))
         }
         .font(.system(size: 13))
         .padding(.horizontal, 10).padding(.vertical, 6)
@@ -348,7 +348,7 @@ struct HistoryPanel: View {
     var body: some View {
         VStack(spacing: 10) {
             if state.minimalMode {
-                SearchField(placeholder: "搜索剪贴板...", focus: focus)
+                SearchField(placeholder: UIStrings.text("搜索剪贴板...", "Search clipboard..."), focus: focus)
             } else {
                 FilterRow()
             }

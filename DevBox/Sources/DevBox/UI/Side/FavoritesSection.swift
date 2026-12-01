@@ -52,12 +52,12 @@ struct FavoritesSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Favorites").font(.system(size: 13)).foregroundStyle(.white)
+            Text(UIStrings.text("收藏夹", "Favorites")).font(.system(size: 13)).foregroundStyle(.white)
             ScrollViewReader { proxy in
                 ScrollView {
                     Group {
                         if state.visibleFavorites.isEmpty {
-                            Text("拖动历史记录到此处收藏")
+                            Text(UIStrings.text("拖动历史记录到此处收藏", "Drag history items here to favorite them"))
                                 .font(.system(size: 12)).foregroundStyle(Theme.textMuted)
                                 .frame(maxWidth: .infinity, minHeight: 36)
                         } else {
@@ -81,11 +81,11 @@ struct FavoritesSection: View {
         .sheet(item: $prompt) { current in
             switch current {
             case .add(let itemID):
-                FavoriteTagDialog(title: "添加收藏标签", label: "请输入收藏标签（最多20字符）：", initial: "") { tag in
+                FavoriteTagDialog(title: UIStrings.text("添加收藏标签", "Add favorite tag"), label: UIStrings.text("请输入收藏标签（最多20字符）：", "Enter a favorite tag (up to 20 characters):"), initial: "") { tag in
                     state.addFavorite(itemID: itemID, tag: tag)
                 }
             case .rename(let item):
-                FavoriteTagDialog(title: "修改收藏标签", label: "请输入新的标签（最多20字符）：", initial: item.tags.joined(separator: " / ")) { tag in
+                FavoriteTagDialog(title: UIStrings.text("修改收藏标签", "Edit favorite tag"), label: UIStrings.text("请输入新的标签（最多20字符）：", "Enter a new tag (up to 20 characters):"), initial: item.tags.joined(separator: " / ")) { tag in
                     state.renameFavorite(item, to: tag)
                 }
             }
@@ -102,15 +102,14 @@ struct FavoritesSection: View {
             .padding(.horizontal, 10).padding(.vertical, 7)
             .background(selected ? Theme.accentSelected : Theme.control, in: RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous))
-            .onTapGesture(count: 2) { state.copyFavorite(item, paste: false) }
             .onTapGesture {
                 state.selectedFavoriteID = item.id
                 state.focusZone = .favorites
                 state.showDetail(item)
             }
             .contextMenu {
-                Button("修改标签") { state.selectedFavoriteID = item.id; prompt = .rename(item) }
-                Button("取消收藏") { state.removeFavoriteItem(item) }
+                Button(UIStrings.text("修改标签", "Edit tag")) { state.selectedFavoriteID = item.id; prompt = .rename(item) }
+                Button(UIStrings.text("取消收藏", "Remove favorite")) { state.removeFavoriteItem(item) }
             }
     }
 

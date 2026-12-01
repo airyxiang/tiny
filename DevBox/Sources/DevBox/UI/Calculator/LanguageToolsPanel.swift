@@ -7,21 +7,14 @@ struct CalcLanguageToolsPanel: View {
     @ObservedObject var translator: SessionTranslator
 
     var body: some View {
-        VStack(spacing: 4) {
-            CalcSectionHeader(
-                title: "语言与识别",
-                expanded: model.groupExpanded,
-                tooltip: (model.groupExpanded ? "收起" : "展开") + "语言与识别",
-                action: { model.setGroupExpanded(!model.groupExpanded) }
-            )
-            if model.groupExpanded {
-                VStack(spacing: 5) {
-                    toolSection(title: "翻译", kind: .translation, expanded: model.translationExpanded, state: model.translation, showsDirection: true)
-                    toolSection(title: "图片文字提取", kind: .ocr, expanded: model.ocrExpanded, state: model.ocr, showsDirection: false)
-                }
-                .padding(EdgeInsets(top: 4, leading: 8, bottom: 8, trailing: 0))
+        VStack(alignment: .leading, spacing: 8) {
+            if model.activeKind == .ocr {
+                toolSection(title: UIStrings.text("图片文字提取", "OCR"), kind: .ocr, state: model.ocr, showsDirection: false)
+            } else {
+                toolSection(title: UIStrings.text("翻译", "Translation"), kind: .translation, state: model.translation, showsDirection: true)
             }
         }
+        .padding(.leading, 4)
         .translationTask(translator.configuration) { session in
             await translator.run(session)
         }
@@ -30,42 +23,33 @@ struct CalcLanguageToolsPanel: View {
     private func toolSection(
         title: String,
         kind: LanguageToolsModel.Kind,
-        expanded: Bool,
         state: ToolSectionState,
         showsDirection: Bool
     ) -> some View {
-        VStack(spacing: 5) {
-            CalcSectionHeader(
-                title: title,
-                expanded: expanded,
-                tooltip: (expanded ? "收起" : "展开") + title,
-                action: { model.setExpanded(kind, !expanded) }
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Color.white.opacity(0.88))
+            if showsDirection { directionRow }
+            Text(state.status)
+                .font(.system(size: 11))
+                .foregroundStyle(Color.white.opacity(0.58))
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            CalcCodeEditor(
+                text: state.text,
+                revision: state.text.hashValue,
+                isEditable: false,
+                wraps: true,
+                showsLineNumbers: false
             )
-            if expanded {
-                VStack(alignment: .leading, spacing: 5) {
-                    if showsDirection { directionRow }
-                    Text(state.status)
-                        .font(.system(size: 13))
-                        .foregroundStyle(Color.white.opacity(0.66))
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    CalcCodeEditor(
-                        text: state.text,
-                        revision: state.text.hashValue,
-                        isEditable: false,
-                        wraps: true,
-                        showsLineNumbers: false
-                    )
-                    .frame(minHeight: 92, maxHeight: 150)
-                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                    HStack {
-                        Spacer(minLength: 0)
-                        Button("复制结果") { model.copyResult(kind) }
-                            .buttonStyle(CalcToolbarButtonStyle())
-                            .disabled(!state.canCopy)
-                    }
-                }
-                .padding(EdgeInsets(top: 3, leading: 10, bottom: 8, trailing: 0))
+            .frame(height: 72)
+            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+            HStack {
+                Spacer(minLength: 0)
+                Button(UIStrings.text("复制结果", "Copy result")) { model.copyResult(kind) }
+                    .buttonStyle(CalcToolbarButtonStyle())
+                    .disabled(!state.canCopy)
             }
         }
     }
@@ -74,7 +58,7 @@ struct CalcLanguageToolsPanel: View {
         HStack(spacing: 8) {
             Text(model.directionLabel).font(.system(size: 13)).foregroundStyle(Color.white)
             Spacer(minLength: 0)
-            Button("交换") { model.swapDirection() }
+            Button(UIStrings.text("交换", "Swap")) { model.swapDirection() }
                 .buttonStyle(CalcToolbarButtonStyle())
         }
     }

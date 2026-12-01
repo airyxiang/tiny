@@ -69,13 +69,19 @@ struct SettingsDialog: View {
                         Text("\(draft.windowOpacity)%").frame(width: 42, alignment: .trailing)
                     }
                 }
+                row("界面语言:") {
+                    Picker("", selection: $draft.language) {
+                        ForEach(AppLanguage.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .labelsHidden().pickerStyle(.menu).frame(maxWidth: 140, alignment: .leading)
+                }
             }
             HStack {
                 Spacer()
-                Button("取消") { dismiss() }
+                Button(UIStrings.text("取消", "Cancel")) { dismiss() }
                     .buttonStyle(PanelButtonStyle()).padding(.horizontal, 16).padding(.vertical, 6)
                     .keyboardShortcut(.cancelAction)
-                Button("确定") { save() }
+                Button(UIStrings.text("确定", "Save")) { save() }
                     .buttonStyle(PanelButtonStyle(fill: Theme.accent)).padding(.horizontal, 16).padding(.vertical, 6)
                     .keyboardShortcut(.defaultAction)
             }
@@ -86,7 +92,7 @@ struct SettingsDialog: View {
         .preferredColorScheme(.dark)
         .onAppear(perform: load)
         .alert("错误", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-            Button("好") {}
+            Button(UIStrings.text("好", "OK")) {}
         } message: { Text(errorMessage ?? "") }
     }
 

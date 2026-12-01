@@ -7,7 +7,7 @@ struct RightColumn: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SearchField(placeholder: "搜索内容或标签...", focus: focus)
+            SearchField(placeholder: UIStrings.text("搜索内容或标签...", "Search content or tags..."), focus: focus)
             if state.settings.mfaEnabled { MFASection() }
             if state.settings.favoritesEnabled {
                 FavoritesSection()

@@ -21,7 +21,9 @@ final class DevBoxPanel: NSPanel {
     private weak var state: AppState?
     private var previousApp: NSRunningApplication?
     private var keyMonitor: Any?
-    private var quitWorkItem: DispatchWorkItem?
+    private var outsideClickMonitor: Any?
+    private var quitResetWorkItem: DispatchWorkItem?
+    private var quitPressCount = 0
     private var isHiding = false
     private var normalWidthBeforeMinimal: CGFloat?
 
@@ -48,6 +50,7 @@ final class DevBoxPanel: NSPanel {
         self.panel = panel
 
         installKeyMonitor()
+        installOutsideClickMonitor()
         NSApp.setActivationPolicy(.accessory)
     }
 
@@ -117,6 +120,25 @@ final class DevBoxPanel: NSPanel {
         panel.orderOut(nil)
     }
 
+    private func installOutsideClickMonitor() {
+        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+            guard let self else { return }
+            Task { @MainActor in
+                guard self.isVisible, let panel = self.panel else { return }
+                let location = event.locationInWindow
+                let screenLocation: NSPoint
+                if let eventWindow = event.window {
+                    screenLocation = eventWindow.convertPoint(toScreen: location)
+                } else {
+                    screenLocation = NSEvent.mouseLocation
+                }
+                if !panel.frame.contains(screenLocation) {
+                    self.hideImmediately()
+                }
+            }
+        }
+    }
+
     func focusSearch() {
         guard let state else { return }
         state.focusZone = .search
@@ -179,33 +201,42 @@ final class DevBoxPanel: NSPanel {
             guard modifiers.intersection(.deviceIndependentFlagsMask).contains(.command) else { return false }
             switch characters?.lowercased() {
             case "q":
-                if !isRepeat { beginQuitHold() }
+                if !isRepeat { registerQuitPress() }
                 return true
             case "w": hide(); return true
             case "f": focusSearch(); return true
             default: return false
             }
         case .keyUp:
-            if characters?.lowercased() == "q" { cancelQuitHold() }
+            if characters?.lowercased() == "q" {
+                return true
+            }
             return false
         case .flagsChanged:
-            if !modifiers.contains(.command) { cancelQuitHold() }
             return false
         default:
             return false
         }
     }
 
-    private func beginQuitHold() {
-        cancelQuitHold()
-        state?.showToast("按住 Command+Q", duration: 1.2)
-        let work = DispatchWorkItem { NSApp.terminate(nil) }
-        quitWorkItem = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: work)
+    private func registerQuitPress() {
+        quitResetWorkItem?.cancel()
+        quitPressCount += 1
+        if quitPressCount >= 3 {
+            quitPressCount = 0
+            NSApp.terminate(nil)
+            return
+        }
+
+        let remaining = 3 - quitPressCount
+        state?.showToast("再按 \(remaining) 次 Command+Q 退出", duration: 1.2)
+        let reset = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.quitPressCount = 0
+            self.quitResetWorkItem = nil
+        }
+        quitResetWorkItem = reset
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: reset)
     }
 
-    private func cancelQuitHold() {
-        quitWorkItem?.cancel()
-        quitWorkItem = nil
-    }
 }

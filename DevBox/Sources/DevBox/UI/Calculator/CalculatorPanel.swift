@@ -9,7 +9,7 @@ struct CalculatorPanel: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            CalcConversionColumn(model: model)
+            CalcToolsColumn(model: model)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             CalcEditorColumn(model: model)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -19,10 +19,7 @@ struct CalculatorPanel: View {
         .surface(radius: 14)
         .background(CalcWindowVisibilityObserver { model.windowVisibilityChanged($0) })
         .onAppear(perform: wire)
-        .onChange(of: state.detailItem) { _, _ in sync() }
         .onChange(of: state.detailRevision) { _, _ in sync() }
-        .onChange(of: state.selectedItemID) { _, _ in sync() }
-        .onChange(of: state.selectedFavoriteID) { _, _ in sync() }
     }
 
     private func wire() {
@@ -67,9 +64,31 @@ private struct CalcConversionColumn: View {
                         onCopy: { label, value in model.copyConversion(label: label, value: value) }
                     )
                 }
-                CalcLanguageToolsPanel(model: model.languageTools, translator: model.translator)
             }
-            .padding(.trailing, 6)
+            .padding(.trailing, 8)
+            .frame(maxWidth: .infinity, alignment: .top)
+        }
+    }
+}
+
+private struct CalcToolsColumn: View {
+    @ObservedObject var model: CalculatorModel
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            CalcConversionColumn(model: model)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Rectangle()
+                .fill(Color.white.opacity(0.10))
+                .frame(width: 1)
+            VStack(alignment: .leading, spacing: 10) {
+                CalcLanguageToolsPanel(model: model.languageTools, translator: model.translator)
+                Spacer(minLength: 0)
+                HStack(alignment: .top, spacing: 6) {
+                    CalcDateField(title: UIStrings.text("时间戳", "Timestamp"), placeholder: UIStrings.text("UNIX 时间戳", "UNIX Timestamp"), value: model.outputs.timestamp, minWidth: 145)
+                    CalcDateField(title: UIStrings.text("UTC 时间", "UTC Time"), placeholder: "YYYY-MM-DD hh:mm:ss", value: model.outputs.utc, minWidth: 185)
+                }
+            }
             .frame(maxWidth: .infinity, alignment: .top)
         }
     }
@@ -77,15 +96,12 @@ private struct CalcConversionColumn: View {
 
 private struct CalcEditorColumn: View {
     @ObservedObject var model: CalculatorModel
+    @State private var showImagePreview = false
 
     var body: some View {
         VStack(spacing: 5) {
             editorArea
             toolbar
-            HStack(alignment: .top, spacing: 10) {
-                CalcDateField(title: "Timestamp", placeholder: "UNIX Timestamp", value: model.outputs.timestamp)
-                CalcDateField(title: "UTC Time", placeholder: "YYYY-MM-DD hh:mm:ss", value: model.outputs.utc)
-            }
         }
         .padding(12)
     }
@@ -104,6 +120,8 @@ private struct CalcEditorColumn: View {
                     CalcImagePreview(image: image, displaySize: model.scaledImageSize) { zoomIn in
                         if zoomIn { model.zoomIn() } else { model.zoomOut() }
                     }
+                    .contentShape(Rectangle())
+                    .onTapGesture { showImagePreview = true }
                 } else {
                     CalcCodeEditor(
                         text: model.text,
@@ -120,6 +138,11 @@ private struct CalcEditorColumn: View {
             .onChange(of: proxy.size) { _, size in model.areaSize = size }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .sheet(isPresented: $showImagePreview) {
+            if let image = model.image {
+                ImagePreviewDialog(image: image)
+            }
+        }
     }
 
     private var toolbar: some View {
@@ -128,10 +151,10 @@ private struct CalcEditorColumn: View {
             Button(model.lockTitle) { model.toggleLock() }
                 .buttonStyle(CalcToolbarButtonStyle(checked: model.isLocked, tint: .orange, minWidth: 60))
                 .help(model.lockTooltip)
-            Button("Open in") { model.openInExternalEditor() }
+            Button(UIStrings.text("打开方式", "Open in")) { model.openInExternalEditor() }
                 .buttonStyle(CalcToolbarButtonStyle(minWidth: 72))
                 .disabled(!model.canOpenExternal)
-                .help("在 SubEthaEdit 中打开当前文本")
+                .help(UIStrings.text("在 SubEthaEdit 中打开当前文本", "Open current text in SubEthaEdit"))
 
             Button { model.noWrap.toggle() } label: { Image(systemName: "text.justify").font(.system(size: 13)) }
                 .buttonStyle(CalcToolbarButtonStyle(checked: model.noWrap, width: 26))
@@ -151,13 +174,13 @@ private struct CalcEditorColumn: View {
             if model.mode == .image {
                 Button("－") { model.zoomOut() }
                     .buttonStyle(CalcToolbarButtonStyle(width: 26))
-                    .help("缩小")
+                    .help(UIStrings.text("缩小", "Zoom out"))
                 Button("⊡") { model.resetZoom() }
                     .buttonStyle(CalcToolbarButtonStyle(width: 26))
                     .help(model.zoomResetTooltip)
                 Button("＋") { model.zoomIn() }
                     .buttonStyle(CalcToolbarButtonStyle(width: 26))
-                    .help("放大")
+                    .help(UIStrings.text("放大", "Zoom in"))
             }
             Button { model.copyText() } label: { Image(systemName: "doc.on.doc").font(.system(size: 13)) }
                 .buttonStyle(CalcToolbarButtonStyle(width: 26))
@@ -166,6 +189,71 @@ private struct CalcEditorColumn: View {
                 .disabled(!model.canEditText)
         }
         .frame(height: 28)
+    }
+}
+
+private struct ImagePreviewDialog: View {
+    let image: NSImage
+    @Environment(\.dismiss) private var dismiss
+    @State private var scale = 1.0
+    @State private var availableSize = CGSize.zero
+
+    private var fitScale: Double {
+        let size = image.size
+        guard size.width > 0, size.height > 0, availableSize.width > 0, availableSize.height > 0 else { return 1 }
+        return min(8, max(0.05, min(availableSize.width / size.width, availableSize.height / size.height)))
+    }
+
+    private var previewSize: CGSize {
+        let visible = NSScreen.main?.visibleFrame.size ?? CGSize(width: 1440, height: 900)
+        return CGSize(
+            width: min(1100, max(760, visible.width * 0.80)),
+            height: min(820, max(560, visible.height * 0.80))
+        )
+    }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack {
+                Text(UIStrings.text("图片预览", "Image preview"))
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.white)
+                Spacer()
+                Button(UIStrings.text("适应窗口", "Fit to window")) { scale = fitScale }
+                    .buttonStyle(CalcToolbarButtonStyle(checked: abs(scale - fitScale) < 0.01))
+                Button("100%") { scale = 1 }
+                    .buttonStyle(CalcToolbarButtonStyle(checked: abs(scale - 1) < 0.01))
+                Button("－") { scale = max(0.05, scale / 1.25) }
+                    .buttonStyle(CalcToolbarButtonStyle(width: 26))
+                Button("＋") { scale = min(8, scale * 1.25) }
+                    .buttonStyle(CalcToolbarButtonStyle(width: 26))
+                Button(UIStrings.text("关闭", "Close")) { dismiss() }
+                    .buttonStyle(CalcToolbarButtonStyle())
+            }
+            GeometryReader { proxy in
+                ScrollView([.horizontal, .vertical]) {
+                    Image(nsImage: image)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: max(1, image.size.width * scale), height: max(1, image.size.height * scale))
+                        .frame(minWidth: proxy.size.width, minHeight: proxy.size.height)
+                }
+                .background(Color.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .onAppear {
+                    availableSize = proxy.size
+                    guard image.size.width > 0, image.size.height > 0 else { return }
+                    scale = min(8, max(0.05, min(proxy.size.width / image.size.width, proxy.size.height / image.size.height)))
+                }
+                .onChange(of: proxy.size) { _, size in
+                    availableSize = size
+                    if abs(scale - fitScale) < 0.01 { scale = fitScale }
+                }
+            }
+        }
+        .padding(12)
+        .frame(width: previewSize.width, height: previewSize.height)
+        .background(Theme.panelOpaqueBackground)
+        .preferredColorScheme(.dark)
     }
 }
 

@@ -1,5 +1,16 @@
 import Foundation
 
+enum AppLanguage: String, CaseIterable {
+    case chinese = "zh-Hans"
+    case english = "en"
+    var title: String { self == .chinese ? "中文" : "English" }
+}
+
+enum UIStrings {
+    static var language: AppLanguage = .chinese
+    static func text(_ chinese: String, _ english: String) -> String { language == .chinese ? chinese : english }
+}
+
 struct AppSettings: Equatable {
     var maxItems = 100
     var hotkey = "<ctrl>+<alt>+<cmd>+i"
@@ -13,6 +24,7 @@ struct AppSettings: Equatable {
     var mfaEnabled = true
     var favoritesEnabled = true
     var windowOpacity = 80
+    var language: AppLanguage = .chinese
 
     static let keys = (
         maxItems: "max_items",
@@ -24,7 +36,8 @@ struct AppSettings: Equatable {
         sensitiveIndicatorCorner: "sensitive_indicator_corner",
         shiftEnterPlain: "shift_enter_plain",
         windowPinned: "window_pinned",
-        windowOpacity: "window_opacity"
+        windowOpacity: "window_opacity",
+        language: "ui_language"
     )
 
     static let validCorners: Set<String> = ["top-left", "top-right", "bottom-left", "bottom-right"]
@@ -53,6 +66,7 @@ struct AppSettings: Equatable {
         if let value = raw(keys.windowOpacity).flatMap({ Int($0) }) {
             settings.windowOpacity = min(100, max(20, value))
         }
+        if let value = raw(keys.language), let language = AppLanguage(rawValue: value) { settings.language = language }
         settings.calculatorEnabled = flag("feature_calculator", default: false)
         settings.mfaEnabled = flag("feature_mfa", default: true)
         settings.favoritesEnabled = flag("feature_favorites", default: true)

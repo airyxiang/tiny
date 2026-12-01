@@ -13,8 +13,8 @@ enum FavoriteTag {
         var message: String? {
             switch self {
             case .valid: nil
-            case .empty: "输入不能为空"
-            case .tooLong: "标签长度应在1到20个字符之间。"
+            case .empty: UIStrings.text("输入不能为空", "Input cannot be empty")
+            case .tooLong: UIStrings.text("标签长度应在1到20个字符之间。", "Tag must be between 1 and 20 characters.")
             }
         }
     }
@@ -48,6 +48,7 @@ struct SettingsDraft: Equatable {
     var mfaEnabled: Bool
     var favoritesEnabled: Bool
     var windowOpacity: Int
+    var language: AppLanguage
 
     init(_ settings: AppSettings) {
         hotkey = settings.hotkey
@@ -61,6 +62,7 @@ struct SettingsDraft: Equatable {
         mfaEnabled = settings.mfaEnabled
         favoritesEnabled = settings.favoritesEnabled
         windowOpacity = settings.windowOpacity
+        language = settings.language
     }
 
     static func keywords(fromText text: String) -> [String] {
@@ -126,7 +128,7 @@ extension AppState {
     /// Copies a one-time code without recording it in history (goes through `copy`, which suppresses capture).
     func copyMFACode(_ code: String) {
         copy(ClipboardItem(id: 0, content: code, contentType: .text, timestamp: Date(), tags: [], pinned: false, encrypted: false, contentHash: nil))
-        showToast("2FA 验证码已复制")
+        showToast(UIStrings.text("2FA 验证码已复制", "2FA code copied"))
     }
 
     /// Persists the draft (only keys that changed), re-reads settings, and asks the app to rebind the hotkey.
@@ -149,6 +151,7 @@ extension AppState {
         if draft.mfaEnabled != old.mfaEnabled { put("feature_mfa", flag(draft.mfaEnabled)) }
         if draft.favoritesEnabled != old.favoritesEnabled { put("feature_favorites", flag(draft.favoritesEnabled)) }
         if draft.windowOpacity != old.windowOpacity { put(keys.windowOpacity, String(draft.windowOpacity)) }
+        if draft.language != old.language { put(keys.language, draft.language.rawValue) }
         reloadSettings()
 
         let hotkey = draft.hotkey.trimmingCharacters(in: .whitespacesAndNewlines)

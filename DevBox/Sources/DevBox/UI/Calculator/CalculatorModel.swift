@@ -114,12 +114,12 @@ final class CalculatorModel: ObservableObject {
 
     var canOpenExternal: Bool { mode != .image && !text.trimmingPythonWhitespace().isEmpty }
     var canEditText: Bool { mode != .image }
-    var lockTitle: String { isLocked ? "Locked" : "Follow" }
-    var lockTooltip: String { isLocked ? "编辑区已锁定，不会被选中或复制的内容覆盖" : "当前会跟随选中或复制的内容" }
+    var lockTitle: String { isLocked ? UIStrings.text("已锁定", "Locked") : UIStrings.text("跟随", "Follow") }
+    var lockTooltip: String { isLocked ? UIStrings.text("编辑区已锁定，不会被选中或复制的内容覆盖", "Editor is locked and will not be replaced by selected or copied content") : UIStrings.text("当前会跟随选中或复制的内容", "Follow selected or copied content") }
 
     var zoomResetTooltip: String {
         let percent = Int((imageScale * 100).rounded(.toNearestOrEven))
-        return "还原（适应窗口）· 当前 \(percent)%"
+        return UIStrings.text("还原（适应窗口）· 当前 \(percent)%", "Reset (fit to window) · current \(percent)%")
     }
 
     var scaledImageSize: CGSize {
@@ -132,12 +132,15 @@ final class CalculatorModel: ObservableObject {
     // MARK: Source
 
     func applySource(content: String, type: ClipboardContentType, itemID: Int64?, hash: String?, force: Bool = false) {
-        languageTools.setSource(content: content, contentType: type, itemID: itemID, contentHash: hash)
+        if !(isLocked && !force) {
+            if force { setLocked(false) }
+            applyToEditor(content: content, type: type)
+        }
+
         updateConversions(Self.conversionSourceText(content: content, type: type))
 
-        if isLocked && !force { return }
-        if force { setLocked(false) }
-        applyToEditor(content: content, type: type)
+        // Start translation/OCR after the editor has been updated so selection feedback is immediate.
+        languageTools.setSource(content: content, contentType: type, itemID: itemID, contentHash: hash)
     }
 
     /// No selection: unlock, clear the editor and every conversion.

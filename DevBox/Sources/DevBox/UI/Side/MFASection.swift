@@ -29,19 +29,19 @@ struct MFASection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("2FA（\(state.mfa.count)）").font(.system(size: 13)).foregroundStyle(.white)
+                Text("2FA (\(state.mfa.count))").font(.system(size: 13)).foregroundStyle(.white)
                 Spacer()
                 Button { showAdd = true } label: {
                     Text("+").font(.system(size: 14)).frame(width: 20, height: 20).contentShape(Rectangle())
                 }
                 .buttonStyle(PanelButtonStyle(fill: .clear, radius: 3))
-                .help("添加 2FA")
+                .help(UIStrings.text("添加 2FA", "Add 2FA"))
             }
             VStack(spacing: 8) {
                 if let current {
                     row(for: current)
                 } else {
-                    Text("暂无 2FA 条目")
+                    Text(UIStrings.text("暂无 2FA 条目", "No 2FA entries"))
                         .foregroundStyle(Theme.textSecondary)
                         .padding(8)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -53,8 +53,8 @@ struct MFASection: View {
         }
         .sheet(isPresented: $showAdd) { MFAAddDialog().environmentObject(state) }
         .alert("删除 2FA", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), presenting: pendingDelete) { secret in
-            Button("删除", role: .destructive) { state.removeMFASecret(secret) }
-            Button("取消", role: .cancel) {}
+            Button(UIStrings.text("删除", "Delete"), role: .destructive) { state.removeMFASecret(secret) }
+            Button(UIStrings.text("取消", "Cancel"), role: .cancel) {}
         } message: { secret in
             Text("确定删除「\(secret.name)」吗？")
         }
@@ -71,8 +71,8 @@ struct MFASection: View {
             .background(SideStyle.rowFill, in: RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous).stroke(Theme.border, lineWidth: 1))
             .contextMenu {
-                Button("复制验证码") { copy(code) }
-                Button("删除", role: .destructive) { pendingDelete = secret }
+                Button(UIStrings.text("复制验证码", "Copy code")) { copy(code) }
+                Button(UIStrings.text("删除", "Delete"), role: .destructive) { pendingDelete = secret }
             }
         }
     }
@@ -98,7 +98,7 @@ struct MFASection: View {
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
         .onHover { selectorHover = $0 }
-        .help("选择 2FA 条目")
+        .help(UIStrings.text("选择 2FA 条目", "Select 2FA entry"))
     }
 
     private func codeField(_ code: String) -> some View {
@@ -112,7 +112,7 @@ struct MFASection: View {
             .contentShape(Rectangle())
             .onTapGesture { copy(code) }
             .onHover { $0 ? NSCursor.pointingHand.push() : NSCursor.pop() }
-            .help("单击复制验证码")
+            .help(UIStrings.text("单击复制验证码", "Click to copy code"))
     }
 
     private var progressBar: some View {
@@ -127,7 +127,7 @@ struct MFASection: View {
                             .frame(width: proxy.size.width * CGFloat(remaining) / 30)
                         Spacer(minLength: 0)
                     }
-                    Text("剩余 \(remaining)s").font(.system(size: 10)).foregroundStyle(Color.white.opacity(0.86))
+                    Text(UIStrings.text("剩余 \(remaining)s", "\(remaining)s left")).font(.system(size: 10)).foregroundStyle(Color.white.opacity(0.86))
                 }
             }
             .frame(height: 16)
@@ -160,7 +160,7 @@ struct MFAAddDialog: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("添加MFA").font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+            Text(UIStrings.text("添加MFA", "Add MFA")).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
             field("Issuer:") { TextField("", text: $issuer) }
             field("Secret:") { TextField("Secret", text: $secret) }
             field("Name:") { TextField("名称", text: $name) }

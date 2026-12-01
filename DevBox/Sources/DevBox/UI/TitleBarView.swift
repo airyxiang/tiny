@@ -93,7 +93,7 @@ struct TitleBarView: View {
                     .frame(minWidth: 160, alignment: .leading)
                     .contentShape(Rectangle())
                     .onTapGesture { state.fetchPublicIP() }
-                    .help("点击后查询公网 IP")
+                    .help(UIStrings.text("点击后查询公网 IP", "Click to check public IP"))
                     .pointingHandCursor()
 
                 Text(String(timestamp))
@@ -109,7 +109,7 @@ struct TitleBarView: View {
                 Text("\(state.windowOpacity)%").foregroundStyle(.white).frame(minWidth: 40, alignment: .leading)
             }
 
-            ToggleChip(title: state.minimalMode ? "Regular" : "Minimalist", checked: state.minimalMode) { state.toggleMinimal() }
+            ToggleChip(title: state.minimalMode ? UIStrings.text("常规", "Regular") : UIStrings.text("极简", "Minimalist"), checked: state.minimalMode) { state.toggleMinimal() }
 
             if !state.minimalMode {
                 Button { state.showSettings = true } label: {
@@ -122,7 +122,7 @@ struct TitleBarView: View {
                     checkedFill: Theme.accent.opacity(0.55), uncheckedForeground: .white.opacity(0.45),
                     hoverFill: Color.white.opacity(0.08)
                 ) { state.setPinned(!state.windowPinned) }
-                .help("置顶显示（始终浮于其它窗口之上）")
+                .help(UIStrings.text("置顶显示（始终浮于其它窗口之上）", "Keep window above other windows"))
             }
         }
         .font(.system(size: 13))
@@ -132,10 +132,8 @@ struct TitleBarView: View {
     }
 
     private func copyTimestamp() {
-        state.monitor.performWithoutCapture {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(String(timestamp), forType: .string)
-        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(String(timestamp), forType: .string)
         timestampFlash = true
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(200))

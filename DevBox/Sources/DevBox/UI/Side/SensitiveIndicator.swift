@@ -5,7 +5,7 @@ private struct IndicatorLabel: View {
     var body: some View {
         HStack(spacing: 6) {
             Text("●").font(.system(size: 12)).foregroundStyle(Color(red: 1, green: 69 / 255, blue: 58 / 255))
-            Text("敏感（点击清空）").font(.system(size: 12)).foregroundStyle(.white)
+            Text(UIStrings.text("敏感（点击清空）", "Sensitive (click to clear)")).font(.system(size: 12)).foregroundStyle(.white)
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
         .background(Color(red: 28 / 255, green: 28 / 255, blue: 30 / 255).opacity(235 / 255), in: RoundedRectangle(cornerRadius: 10, style: .continuous))

@@ -33,7 +33,7 @@ struct DiffDialog: View {
             DiffPane(left: left, right: right)
             HStack {
                 Spacer()
-                Button("关闭") { dismiss() }
+                Button(UIStrings.text("关闭", "Close")) { dismiss() }
                     .buttonStyle(PanelButtonStyle()).padding(.horizontal, 16).padding(.vertical, 6)
                     .keyboardShortcut("w", modifiers: .command)
             }

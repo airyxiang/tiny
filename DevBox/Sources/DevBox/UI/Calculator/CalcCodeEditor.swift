@@ -75,8 +75,9 @@ final class CalcLineNumberRuler: NSRulerView {
     }
 
     override func drawHashMarksAndLabels(in rect: NSRect) {
+        NSBezierPath(rect: bounds).setClip()
         CalcEditorStyle.gutter.setFill()
-        rect.fill()
+        bounds.fill()
         guard let textView, let layoutManager = textView.layoutManager, let container = textView.textContainer,
               let scrollView else { return }
 

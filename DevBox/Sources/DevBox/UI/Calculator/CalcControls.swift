@@ -157,7 +157,7 @@ struct CalcConversionField: View {
         .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).stroke(Color(red: 0x55 / 255, green: 0x55 / 255, blue: 0x55 / 255), lineWidth: 1))
         .contentShape(Rectangle())
         .onTapGesture(count: 2, perform: onCopy)
-        .help("双击复制 \(label)")
+        .help(UIStrings.text("双击复制 \(label)", "Double-click to copy \(label)"))
     }
 }
 
@@ -166,6 +166,7 @@ struct CalcDateField: View {
     let title: String
     let placeholder: String
     let value: String
+    let minWidth: CGFloat
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -182,6 +183,7 @@ struct CalcDateField: View {
             .background(Theme.inputFill, in: RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous).stroke(Theme.borderStrong, lineWidth: 1))
         }
+        .frame(minWidth: minWidth)
     }
 }
 

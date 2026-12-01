@@ -8,10 +8,10 @@ enum ClipboardContentType: String, Codable, CaseIterable {
 
     var title: String {
         switch self {
-        case .text: "文本"
-        case .image: "图片"
-        case .url: "链接"
-        case .file: "对象"
+        case .text: UIStrings.text("文本", "Text")
+        case .image: UIStrings.text("图片", "Image")
+        case .url: UIStrings.text("链接", "Link")
+        case .file: UIStrings.text("对象", "File")
         }
     }
 
@@ -58,10 +58,10 @@ enum TypeFilter: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .image: "图片"
-        case .text: "文本"
-        case .object: "对象"
-        case .link: "链接"
+        case .image: UIStrings.text("图片", "Image")
+        case .text: UIStrings.text("文本", "Text")
+        case .object: UIStrings.text("对象", "File")
+        case .link: UIStrings.text("链接", "Link")
         }
     }
 
