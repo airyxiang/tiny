@@ -69,6 +69,16 @@ struct SettingsDialog: View {
                         Text("\(draft.windowOpacity)%").frame(width: 42, alignment: .trailing)
                     }
                 }
+                row(UIStrings.text("布局:", "Layout:")) {
+                    Button(UIStrings.text("恢复默认布局", "Restore default layout")) {
+                        let defaults = AppSettings()
+                        draft.historyWidthRatio = defaults.historyWidthRatio
+                        draft.calculatorHeightRatio = defaults.calculatorHeightRatio
+                        draft.editorWidthRatio = defaults.editorWidthRatio
+                        draft.languageToolsWidthRatio = defaults.languageToolsWidthRatio
+                    }
+                    .buttonStyle(PanelButtonStyle())
+                }
                 row("界面语言:") {
                     Picker("", selection: $draft.language) {
                         ForEach(AppLanguage.allCases, id: \.self) { Text($0.title).tag($0) }

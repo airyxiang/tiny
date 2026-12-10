@@ -190,11 +190,12 @@ enum FocusZone: Hashable {
 
     func touch(_ item: ClipboardItem) {
         guard var current = items.first(where: { $0.id == item.id }) else { return }
-        items.removeAll { $0.id == item.id }
+        var reordered = items.filter { $0.id != item.id }
         current.timestamp = Date()
         try? database.update(current)
-        let pinnedCount = items.filter(\.pinned).count
-        items.insert(current, at: current.pinned ? 0 : min(pinnedCount, items.count))
+        let pinnedCount = reordered.filter(\.pinned).count
+        reordered.insert(current, at: current.pinned ? 0 : min(pinnedCount, reordered.count))
+        items = reordered
     }
 
     func pin(_ item: ClipboardItem) {
@@ -452,12 +453,17 @@ enum FocusZone: Hashable {
 
     // MARK: Keyboard
 
+    func focusFirstCandidate() {
+        guard let first = visibleItems.first else { return }
+        select(first)
+        focusZone = .list
+    }
+
     /// Search field key handling. Returns true when the key was consumed.
     func handleSearchKey(_ press: KeyPress) -> KeyPress.Result {
         switch press.key {
         case .downArrow:
-            focusZone = .list
-            if let first = visibleItems.first { select(first) }
+            focusFirstCandidate()
             return .handled
         case .upArrow:
             guard !minimalMode, !visibleFavorites.isEmpty else { return .handled }

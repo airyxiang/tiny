@@ -8,11 +8,13 @@ struct CalculatorPanel: View {
     @State private var imageStore: DatabaseImageTextStore?
 
     var body: some View {
-        HStack(spacing: 0) {
+        LayoutSplit(vertical: false, ratio: Binding(
+            get: { 1 - state.settings.editorWidthRatio },
+            set: { state.settings.editorWidthRatio = 1 - $0 }
+        ), firstMinimum: 520, secondMinimum: 360, onEnd: state.saveLayout) {
             CalcToolsColumn(model: model)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } second: {
             CalcEditorColumn(model: model)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -72,15 +74,16 @@ private struct CalcConversionColumn: View {
 }
 
 private struct CalcToolsColumn: View {
+    @EnvironmentObject var state: AppState
     @ObservedObject var model: CalculatorModel
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
+        LayoutSplit(vertical: false, ratio: Binding(
+            get: { 1 - state.settings.languageToolsWidthRatio },
+            set: { state.settings.languageToolsWidthRatio = 1 - $0 }
+        ), firstMinimum: 170, secondMinimum: 336, onEnd: state.saveLayout) {
             CalcConversionColumn(model: model)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            Rectangle()
-                .fill(Color.white.opacity(0.10))
-                .frame(width: 1)
+        } second: {
             VStack(alignment: .leading, spacing: 10) {
                 CalcLanguageToolsPanel(model: model.languageTools, translator: model.translator)
                 Spacer(minLength: 0)

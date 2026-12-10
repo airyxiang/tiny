@@ -49,6 +49,10 @@ struct SettingsDraft: Equatable {
     var favoritesEnabled: Bool
     var windowOpacity: Int
     var language: AppLanguage
+    var historyWidthRatio: Double
+    var calculatorHeightRatio: Double
+    var editorWidthRatio: Double
+    var languageToolsWidthRatio: Double
 
     init(_ settings: AppSettings) {
         hotkey = settings.hotkey
@@ -63,6 +67,10 @@ struct SettingsDraft: Equatable {
         favoritesEnabled = settings.favoritesEnabled
         windowOpacity = settings.windowOpacity
         language = settings.language
+        historyWidthRatio = settings.historyWidthRatio
+        calculatorHeightRatio = settings.calculatorHeightRatio
+        editorWidthRatio = settings.editorWidthRatio
+        languageToolsWidthRatio = settings.languageToolsWidthRatio
     }
 
     static func keywords(fromText text: String) -> [String] {
@@ -87,6 +95,15 @@ extension Database {
 }
 
 extension AppState {
+    func saveLayout() {
+        let next = settings
+        let keys = AppSettings.keys
+        try? database.setSetting(keys.historyWidthRatio, String(next.historyWidthRatio))
+        try? database.setSetting(keys.calculatorHeightRatio, String(next.calculatorHeightRatio))
+        try? database.setSetting(keys.editorWidthRatio, String(next.editorWidthRatio))
+        try? database.setSetting(keys.languageToolsWidthRatio, String(next.languageToolsWidthRatio))
+    }
+
     /// Validates the tag then stores history item `itemID` as a favorite. Returns the validation outcome.
     @discardableResult
     func addFavorite(itemID: Int64, tag: String) -> FavoriteTag.Validation {
@@ -152,6 +169,10 @@ extension AppState {
         if draft.favoritesEnabled != old.favoritesEnabled { put("feature_favorites", flag(draft.favoritesEnabled)) }
         if draft.windowOpacity != old.windowOpacity { put(keys.windowOpacity, String(draft.windowOpacity)) }
         if draft.language != old.language { put(keys.language, draft.language.rawValue) }
+        if draft.historyWidthRatio != old.historyWidthRatio { put(keys.historyWidthRatio, String(draft.historyWidthRatio)) }
+        if draft.calculatorHeightRatio != old.calculatorHeightRatio { put(keys.calculatorHeightRatio, String(draft.calculatorHeightRatio)) }
+        if draft.editorWidthRatio != old.editorWidthRatio { put(keys.editorWidthRatio, String(draft.editorWidthRatio)) }
+        if draft.languageToolsWidthRatio != old.languageToolsWidthRatio { put(keys.languageToolsWidthRatio, String(draft.languageToolsWidthRatio)) }
         reloadSettings()
 
         let hotkey = draft.hotkey.trimmingCharacters(in: .whitespacesAndNewlines)

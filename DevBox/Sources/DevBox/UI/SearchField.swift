@@ -20,7 +20,17 @@ struct SearchField: View {
             .focused(focus, equals: .search)
             .onKeyPress(phases: [.down, .repeat]) { state.handleSearchKey($0) }
             .onReceive(NotificationCenter.default.publisher(for: .devBoxSearchSelectAll)) { _ in
-                DispatchQueue.main.async { _ = NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil) }
+                // Reapply focus even when the model still says search after editing an AppKit view.
+                focus.wrappedValue = nil
+                DispatchQueue.main.async {
+                    focus.wrappedValue = .search
+                    state.focusZone = .search
+                    DispatchQueue.main.async {
+                        guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView,
+                              editor.isFieldEditor else { return }
+                        editor.selectAll(nil)
+                    }
+                }
             }
     }
 }

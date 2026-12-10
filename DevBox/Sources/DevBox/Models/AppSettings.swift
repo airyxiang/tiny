@@ -25,6 +25,10 @@ struct AppSettings: Equatable {
     var favoritesEnabled = true
     var windowOpacity = 80
     var language: AppLanguage = .chinese
+    var historyWidthRatio = 0.70
+    var calculatorHeightRatio = 0.40
+    var editorWidthRatio = 0.50
+    var languageToolsWidthRatio = 0.50
 
     static let keys = (
         maxItems: "max_items",
@@ -37,7 +41,11 @@ struct AppSettings: Equatable {
         shiftEnterPlain: "shift_enter_plain",
         windowPinned: "window_pinned",
         windowOpacity: "window_opacity",
-        language: "ui_language"
+        language: "ui_language",
+        historyWidthRatio: "layout_history_width_ratio",
+        calculatorHeightRatio: "layout_calculator_height_ratio",
+        editorWidthRatio: "layout_editor_width_ratio",
+        languageToolsWidthRatio: "layout_language_tools_width_ratio"
     )
 
     static let validCorners: Set<String> = ["top-left", "top-right", "bottom-left", "bottom-right"]
@@ -67,6 +75,10 @@ struct AppSettings: Equatable {
             settings.windowOpacity = min(100, max(20, value))
         }
         if let value = raw(keys.language), let language = AppLanguage(rawValue: value) { settings.language = language }
+        if let value = raw(keys.historyWidthRatio).flatMap({ Double($0) }), value.isFinite { settings.historyWidthRatio = min(0.95, max(0.05, value)) }
+        if let value = raw(keys.calculatorHeightRatio).flatMap({ Double($0) }), value.isFinite { settings.calculatorHeightRatio = min(0.95, max(0.05, value)) }
+        if let value = raw(keys.editorWidthRatio).flatMap({ Double($0) }), value.isFinite { settings.editorWidthRatio = min(0.95, max(0.05, value)) }
+        if let value = raw(keys.languageToolsWidthRatio).flatMap({ Double($0) }), value.isFinite { settings.languageToolsWidthRatio = min(0.95, max(0.05, value)) }
         settings.calculatorEnabled = flag("feature_calculator", default: false)
         settings.mfaEnabled = flag("feature_mfa", default: true)
         settings.favoritesEnabled = flag("feature_favorites", default: true)

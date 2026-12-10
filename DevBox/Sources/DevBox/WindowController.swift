@@ -18,6 +18,7 @@ final class DevBoxPanel: NSPanel {
     private static let slideDuration = 0.22
 
     private var panel: DevBoxPanel?
+    private var drawerContainer: NSView?
     private weak var state: AppState?
     private var previousApp: NSRunningApplication?
     private var keyMonitor: Any?
@@ -25,6 +26,7 @@ final class DevBoxPanel: NSPanel {
     private var quitResetWorkItem: DispatchWorkItem?
     private var quitPressCount = 0
     private var isHiding = false
+    private var presentationRevision = 0
     private var normalWidthBeforeMinimal: CGFloat?
 
     var isVisible: Bool { panel?.isVisible == true && !isHiding }
@@ -45,7 +47,16 @@ final class DevBoxPanel: NSPanel {
         panel.backgroundColor = .clear
         panel.isMovable = false
         panel.isReleasedWhenClosed = false
-        panel.contentView = hosting
+        panel.animationBehavior = .none
+        let container = NSView(frame: NSRect(origin: .zero, size: Self.normalSize))
+        container.wantsLayer = true
+        container.layer?.masksToBounds = true
+        hosting.frame = container.bounds
+        hosting.autoresizingMask = [.width, .height]
+        hosting.wantsLayer = true
+        container.addSubview(hosting)
+        panel.contentView = container
+        drawerContainer = container
         panel.alphaValue = CGFloat(state.windowOpacity) / 100
         self.panel = panel
 
@@ -68,16 +79,24 @@ final class DevBoxPanel: NSPanel {
         return NSRect(x: frame.minX + ((frame.width - w) / 2).rounded(.down), y: frame.maxY - h, width: w, height: h)
     }
 
-    private func hiddenFrame(for target: NSRect) -> NSRect { target.offsetBy(dx: 0, dy: target.height) }
-
-    private func slide(to frame: NSRect, completion: (@Sendable () -> Void)? = nil) {
-        guard let panel else { return }
-        NSAnimationContext.runAnimationGroup({ context in
-            context.duration = Self.slideDuration
-            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.215, 0.61, 0.355, 1)
-            context.allowsImplicitAnimation = true
-            panel.animator().setFrame(frame, display: true)
-        }, completionHandler: completion)
+    private func setDrawerOffset(_ offset: CGFloat, animated: Bool) {
+        guard let layer = drawerContainer?.layer else { return }
+        let key = "sublayerTransform"
+        let start = layer.presentation()?.sublayerTransform ?? layer.sublayerTransform
+        layer.removeAnimation(forKey: "drawerSlide")
+        let target = CATransform3DMakeTranslation(0, offset, 0)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.sublayerTransform = target
+        CATransaction.commit()
+        if animated {
+            let animation = CABasicAnimation(keyPath: key)
+            animation.fromValue = NSValue(caTransform3D: start)
+            animation.toValue = NSValue(caTransform3D: target)
+            animation.duration = Self.slideDuration
+            animation.timingFunction = CAMediaTimingFunction(controlPoints: 0.215, 0.61, 0.355, 1)
+            layer.add(animation, forKey: "drawerSlide")
+        }
     }
 
     // MARK: Show / hide
@@ -86,38 +105,46 @@ final class DevBoxPanel: NSPanel {
 
     func show() {
         guard let panel, let state else { return }
-        if isVisible { panel.makeKeyAndOrderFront(nil); return }
+        if isVisible { panel.makeKeyAndOrderFront(nil); focusSearch(); return }
+        presentationRevision += 1
+        panel.orderOut(nil)
         isHiding = false
         let current = NSWorkspace.shared.frontmostApplication
         if current?.bundleIdentifier != Bundle.main.bundleIdentifier { previousApp = current }
 
         let width = state.minimalMode ? max(420, Self.normalSize.width / 2) : Self.normalSize.width
-        let target = targetFrame(width: width, height: Self.normalSize.height, on: targetScreen())
-        panel.setFrame(hiddenFrame(for: target), display: false)
+        let screen = targetScreen()
+        let target = targetFrame(width: width, height: Self.normalSize.height, on: screen)
+        panel.setFrame(target, display: false)
+        drawerContainer?.layoutSubtreeIfNeeded()
+        setDrawerOffset(target.height, animated: false)
         panel.level = state.windowPinned ? .statusBar : .normal
         panel.alphaValue = CGFloat(state.windowOpacity) / 100
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
-        slide(to: target)
+        setDrawerOffset(0, animated: true)
         focusSearch()
     }
 
     func hide() {
         guard let panel, panel.isVisible, !isHiding else { return }
+        presentationRevision += 1
+        let revision = presentationRevision
         isHiding = true
-        let hidden = hiddenFrame(for: panel.frame)
-        slide(to: hidden) { [weak self] in
-            Task { @MainActor in
-                self?.panel?.orderOut(nil)
-                self?.isHiding = false
-            }
+        setDrawerOffset(panel.frame.height, animated: true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.slideDuration) { [weak self] in
+            guard let self, self.presentationRevision == revision else { return }
+            self.panel?.orderOut(nil)
+            self.isHiding = false
         }
     }
 
     func hideImmediately() {
         guard let panel else { return }
+        presentationRevision += 1
         isHiding = false
         panel.orderOut(nil)
+        setDrawerOffset(panel.frame.height, animated: false)
     }
 
     private func installOutsideClickMonitor() {
@@ -184,10 +211,17 @@ final class DevBoxPanel: NSPanel {
     private func installKeyMonitor() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
             guard let self, event.window === self.panel else { return event }
+            if event.type == .keyDown, event.keyCode == 125,
+               event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
+               self.state?.focusZone == .search,
+               let editor = self.panel?.firstResponder as? NSTextView, editor.isFieldEditor {
+                self.state?.focusFirstCandidate()
+                return nil
+            }
             let type = event.type
             let modifiers = event.modifierFlags
-            let characters = event.charactersIgnoringModifiers
-            let isRepeat = event.isARepeat
+            let characters = (type == .keyDown || type == .keyUp) ? event.charactersIgnoringModifiers : nil
+            let isRepeat = type == .keyDown ? event.isARepeat : false
             let handled = MainActor.assumeIsolated {
                 self.handle(type: type, modifiers: modifiers, characters: characters, isRepeat: isRepeat)
             }

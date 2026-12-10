@@ -213,6 +213,7 @@ struct HistoryList: View {
                             }
                             .padding(.horizontal, layout.padding / 2)
                             .padding(.vertical, layout.padding / 2)
+                            .animation(.easeInOut(duration: 0.2), value: items.map(\.id))
                         }
                     }
                     .frame(maxWidth: .infinity)

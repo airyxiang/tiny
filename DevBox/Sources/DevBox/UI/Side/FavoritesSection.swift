@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -102,11 +103,12 @@ struct FavoritesSection: View {
             .padding(.horizontal, 10).padding(.vertical, 7)
             .background(selected ? Theme.accentSelected : Theme.control, in: RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous))
-            .onTapGesture {
+            .background(FavoriteClickObserver { clickCount in
                 state.selectedFavoriteID = item.id
                 state.focusZone = .favorites
                 state.showDetail(item)
-            }
+                if clickCount == 2 { state.copyFavorite(item, paste: false) }
+            })
             .contextMenu {
                 Button(UIStrings.text("修改标签", "Edit tag")) { state.selectedFavoriteID = item.id; prompt = .rename(item) }
                 Button(UIStrings.text("取消收藏", "Remove favorite")) { state.removeFavoriteItem(item) }
@@ -138,6 +140,47 @@ struct FavoritesSection: View {
             }
         }
         return false
+    }
+}
+
+/// Observes native clicks without consuming events used by menus or drag and drop.
+private struct FavoriteClickObserver: NSViewRepresentable {
+    let onClick: (Int) -> Void
+
+    func makeNSView(context: Context) -> ClickView {
+        let view = ClickView()
+        view.onClick = onClick
+        return view
+    }
+
+    func updateNSView(_ view: ClickView, context: Context) { view.onClick = onClick }
+
+    static func dismantleNSView(_ view: ClickView, coordinator: ()) { view.stopMonitoring() }
+
+    final class ClickView: NSView {
+        var onClick: ((Int) -> Void)?
+        private var monitor: Any?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stopMonitoring()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+                if let self, let window = self.window, event.window === window,
+                   !self.isHiddenOrHasHiddenAncestor,
+                   self.visibleRect.contains(self.convert(event.locationInWindow, from: nil)) {
+                    self.onClick?(event.clickCount)
+                }
+                return event
+            }
+        }
+
+        func stopMonitoring() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
     }
 }
 
