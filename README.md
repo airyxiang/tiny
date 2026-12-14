@@ -1,34 +1,17 @@
-# Clipboard manage tool
+# DevBox
 
-A lightweight clipboard management tool that supports text and image management, search, and topping functions.
+DevBox is a macOS clipboard manager and developer panel. This repository contains two independently built implementations.
 
-## Features
+| Implementation | Run from the repository root | Build and test instructions |
+| --- | --- | --- |
+| Swift, AppKit and SwiftUI | `swift run --package-path swift` | [Swift guide](swift/README.md) |
+| Python and PyQt6 | `python python/src/main.py` | [Python guide](python/README.md) |
 
-- Automatically save the last unique 100 clipboard records
-- Support text and image content
-- support searching topping and tagging
+Both versions use the same [shared artwork](assets/images/) and default SQLite database. For development, set `CLIP_PANEL_DATA_DIR` to a separate directory before launching either app.
 
-## Requirements
+## Documentation
 
-- Python 3.8+
-- PyQt6
-
-## Setup
-
-Clear cache first
-
-```
-rm build dist
-```
-
-Build mac app
-
-```
-python setup.py py2app     
-```
-
-Run app in a dev mode
-
-```chatinput
-./dev_start.sh 
-```
+- [Architecture and source layout](docs/architecture.md)
+- [Features and build requirements](docs/requirements.md)
+- [Python development guide](docs/development-guide.md)
+- [Design plans](docs/plans/)

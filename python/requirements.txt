@@ -1,0 +1,11 @@
+PyQt6==6.4.0
+pyotp==2.8.0
+cryptography>=41.0.0
+keyring>=24.0.0
+jaraco.text
+pynput>=1.7.6
+setuptools>=65.0.0
+py2app>=0.28.9
+modulegraph
+pyobjc-framework-Cocoa>=10.0; sys_platform == "darwin"
+pyobjc-framework-Vision>=10.0; sys_platform == "darwin"
