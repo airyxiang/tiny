@@ -75,11 +75,14 @@ final class CalculatorModelTests: XCTestCase {
     // MARK: Lock state machine
 
     func testUserEditAutoLocksOnceWithToast() {
+        let language = UIStrings.language
+        defer { UIStrings.language = language }
+        UIStrings.language = .chinese
         let model = makeModel()
         apply(model, "a")
         model.userEdited("ab")
         XCTAssertTrue(model.isLocked)
-        XCTAssertEqual(model.lockTitle, "Locked")
+        XCTAssertEqual(model.lockTitle, "已锁定")
         XCTAssertEqual(toasts.count, 1)
         XCTAssertEqual(toasts[0].0, "编辑区已自动锁定")
         XCTAssertEqual(toasts[0].1, 1.6)
@@ -109,8 +112,11 @@ final class CalculatorModelTests: XCTestCase {
     }
 
     func testLockButtonTogglesTitleAndTooltip() {
+        let language = UIStrings.language
+        defer { UIStrings.language = language }
+        UIStrings.language = .chinese
         let model = makeModel()
-        XCTAssertEqual(model.lockTitle, "Follow")
+        XCTAssertEqual(model.lockTitle, "跟随")
         XCTAssertEqual(model.lockTooltip, "当前会跟随选中或复制的内容")
         model.toggleLock()
         XCTAssertTrue(model.isLocked)
@@ -118,6 +124,16 @@ final class CalculatorModelTests: XCTestCase {
         model.toggleLock()
         XCTAssertFalse(model.isLocked)
         XCTAssertTrue(toasts.isEmpty)
+    }
+
+    func testEnglishLockTitles() {
+        let language = UIStrings.language
+        defer { UIStrings.language = language }
+        UIStrings.language = .english
+        let model = makeModel()
+        XCTAssertEqual(model.lockTitle, "Follow")
+        model.toggleLock()
+        XCTAssertEqual(model.lockTitle, "Locked")
     }
 
     func testHidingWindowReleasesLock() {

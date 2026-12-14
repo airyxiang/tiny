@@ -47,10 +47,10 @@ final class EditorFollowSelectionTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(texts.count, 3)
         state.select(texts[0])
         try await Task.sleep(for: .milliseconds(250))
-        XCTAssertEqual(textViews(in: host).first?.string, texts[0].content)
+        XCTAssertEqual(textViews(in: host).first(where: \.isEditable)?.string, texts[0].content)
         state.select(texts[2])
         try await Task.sleep(for: .milliseconds(250))
-        XCTAssertEqual(textViews(in: host).first?.string, texts[2].content)
+        XCTAssertEqual(textViews(in: host).first(where: \.isEditable)?.string, texts[2].content)
     }
 
     func testProgrammaticApplyDoesNotReportUserEdit() {

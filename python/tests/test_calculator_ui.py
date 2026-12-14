@@ -145,7 +145,7 @@ def test_unlock_keeps_editor_until_next_source_update(
         widget.result_display.insertPlainText("x")
 
         assert widget.editor_lock_button.isChecked() is True
-        assert widget.editor_lock_button.text() == "已锁定"
+        assert widget.editor_lock_button.text() == "Locked"
 
         widget.update_from_clipboard("255", "text")
 
@@ -179,7 +179,7 @@ def test_forced_editor_clear_overrides_lock(monkeypatch):
         widget.update_from_clipboard("secret", "text")
         widget.result_display.insertPlainText("-edited")
 
-        assert widget.editor_lock_button.isChecked() is False
+        assert widget.editor_lock_button.isChecked() is True
 
         widget.update_from_clipboard("", "text", force_editor=True)
 
@@ -199,6 +199,9 @@ def test_external_open_uses_subethaedit_with_json_snapshot(
     calls = []
     monkeypatch.setattr(widget, "_show_toast", lambda *_args: None)
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    editor = tmp_path / "SubEthaEdit.app"
+    editor.mkdir()
+    monkeypatch.setattr("ui.calculator._SUBETHAEDIT_APP_PATH", str(editor))
 
     def record_run(command, **kwargs):
         calls.append((command, kwargs))
@@ -208,16 +211,18 @@ def test_external_open_uses_subethaedit_with_json_snapshot(
     try:
         widget.update_from_clipboard('{"name":"DevBox"}', "text")
 
+        widget.editor_lock_button.click()
+        assert widget.editor_lock_button.isChecked() is True
         widget.open_in_external_editor()
 
-        assert widget.editor_lock_button.isChecked() is True
+        assert widget.editor_lock_button.isChecked() is False
         assert len(calls) == 1
         command, kwargs = calls[0]
         snapshot_path = Path(command[-1])
         assert command[:3] == [
             "open",
             "-a",
-            "/Applications/SubEthaEdit.app",
+            str(editor),
         ]
         assert kwargs["check"] is True
         assert snapshot_path.suffix == ".json"
