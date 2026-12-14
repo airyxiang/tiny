@@ -1,3 +1,15 @@
+/.build/
+/python/.venv/
+/python/.eggs/
+/python/build/
+/python/dist/
+/python/logs/
+/python/.pytest_cache/
+/swift/.build/
+/swift/.clang-cache/
+/swift/.swift-cache/
+/swift/.swiftpm/
+/swift/DevBox.app/
 /dist/
 /build/
 /.venv/

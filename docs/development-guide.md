@@ -24,11 +24,12 @@ Python 依赖定义在 `requirements.txt`：
 
 ## 2. 本地安装
 
-在项目根目录执行：
+在仓库根目录执行以下命令。后续命令均从 `python/` 目录执行。
 
 ```bash
 python3.11 -m venv .venv
 source .venv/bin/activate
+cd python
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
@@ -38,11 +39,11 @@ python -m pip install -r requirements.txt
 ## 3. 开发模式启动
 
 ```bash
-source .venv/bin/activate
-python main.py
+source ../.venv/bin/activate
+python src/main.py
 ```
 
-现有 README 中的 `./dev_start.sh` 当前不存在，不应使用。根目录的 `start.sh` 也不是开发脚本，它只负责打开已安装到 `/Applications/DevBox.app` 的应用。
+`python/start.sh` 只负责打开已安装到 `/Applications/DevBox.app` 的应用。
 
 ## 4. 首次运行权限
 
@@ -87,14 +88,14 @@ python main.py
 
 ```bash
 export CLIP_PANEL_DATA_DIR=/tmp/clip-panel-dev
-python main.py
+python src/main.py
 ```
 
 或者直接指定数据库：
 
 ```bash
 export CLIP_PANEL_DB_PATH=/tmp/clip-panel-dev/devbox.db
-python main.py
+python src/main.py
 ```
 
 不要使用生产中的个人数据库做自动化测试，因为其中可能包含剪贴板历史和 2FA Secret。
@@ -204,8 +205,8 @@ QT_QPA_PLATFORM=offscreen pytest
 
 后续优先补充的自动化测试范围：
 
-- `ui/calculator.py` 中 Base58Check、地址和编码转换的纯函数测试。
-- `core/clipboard/image_payload.py` 的图片编解码测试。
+- `src/ui/calculator.py` 中 Base58Check、地址和编码转换的纯函数测试。
+- `src/core/clipboard/image_payload.py` 的图片编解码测试。
 - `ClipboardManager` 使用假的 clipboard 测试 MIME 识别、图片重试和轮询签名。
 
 ## 10. macOS 打包
@@ -239,7 +240,7 @@ cp -R dist/DevBox.app /Applications/
 - Bundle Name：`DevBox`
 - Bundle Identifier：`com.airyxiang`
 - Version：`1.0.0`
-- 图标：`logo.png`
+- 图标：`../assets/images/logo.png`
 - 最低 macOS 版本：`10.10`
 
 发布前需人工确认：

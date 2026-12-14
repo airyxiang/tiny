@@ -156,41 +156,42 @@ main.py
 ### 3.3 主要目录
 
 ```text
-clip-pannel/
-├── main.py                         应用入口
-├── app/
-│   └── constants/                  内容类型、设置键和默认值
-├── configuration/
-│   └── hotkey.py                   默认快捷键
-├── core/
-│   ├── clipboard/
-│   │   ├── manager.py              Qt 剪贴板采集适配器
-│   │   └── image_payload.py        图片序列化与反序列化
-│   ├── database/
-│   │   ├── db.py                   SQLite 表结构和 CRUD
-│   │   └── models.py               ClipboardItem、TwoFactorSecret
-│   ├── repositories/
-│   │   ├── contracts.py            Service 层依赖的持久化契约
-│   │   └── sqlite.py               SQLite Repository 适配器
-│   ├── services/
-│   │   ├── container.py            统一依赖组装
-│   │   ├── history.py              历史、去重、裁剪和收藏规则
-│   │   ├── settings.py             类型化设置访问
-│   │   ├── sensitive.py            敏感内容判断与加密策略
-│   │   └── mfa.py                  2FA 业务服务
-│   ├── hotkey.py                   全局快捷键
-│   ├── json_pretty.py              容错 JSON 美化
-│   └── logging_utils.py            日志与崩溃处理
-├── ui/
-│   ├── main_window.py              主窗口组合
-│   ├── main_window_*.py            布局、视图、交互等 mixin
-│   ├── calculator.py               内容检查与转换
-│   ├── diff_dialog.py              文本差异窗口
-│   ├── list_widgets.py             列表、拖拽、绘制
-│   ├── favorites_list.py           收藏区
-│   ├── sensitive_indicator.py      敏感内容悬浮提示
-│   ├── title.py                    自定义标题栏
-│   └── styles.py                   Qt 样式
+clip-pannel/python/
+├── src/
+│   ├── main.py                         应用入口
+│   ├── app/
+│   │   └── constants/                  内容类型、设置键和默认值
+│   ├── configuration/
+│   │   └── hotkey.py                   默认快捷键
+│   ├── core/
+│   │   ├── clipboard/
+│   │   │   ├── manager.py              Qt 剪贴板采集适配器
+│   │   │   └── image_payload.py        图片序列化与反序列化
+│   │   ├── database/
+│   │   │   ├── db.py                   SQLite 表结构和 CRUD
+│   │   │   └── models.py               ClipboardItem、TwoFactorSecret
+│   │   ├── repositories/
+│   │   │   ├── contracts.py            Service 层依赖的持久化契约
+│   │   │   └── sqlite.py               SQLite Repository 适配器
+│   │   ├── services/
+│   │   │   ├── container.py            统一依赖组装
+│   │   │   ├── history.py              历史、去重、裁剪和收藏规则
+│   │   │   ├── settings.py             类型化设置访问
+│   │   │   ├── sensitive.py            敏感内容判断与加密策略
+│   │   │   └── mfa.py                  2FA 业务服务
+│   │   ├── hotkey.py                   全局快捷键
+│   │   ├── json_pretty.py              容错 JSON 美化
+│   │   └── logging_utils.py            日志与崩溃处理
+│   └── ui/
+│       ├── main_window.py              主窗口组合
+│       ├── main_window_*.py            布局、视图、交互等 mixin
+│       ├── calculator.py               内容检查与转换
+│       ├── diff_dialog.py              文本差异窗口
+│       ├── list_widgets.py             列表、拖拽、绘制
+│       ├── favorites_list.py           收藏区
+│       ├── sensitive_indicator.py      敏感内容悬浮提示
+│       ├── title.py                    自定义标题栏
+│       └── styles.py                   Qt 样式
 ├── setup.py                        py2app 打包配置
 └── requirements.txt                Python 依赖
 ```
@@ -262,7 +263,7 @@ macOS 默认日志目录：
 - 当前已有基于临时 SQLite 数据库和离屏 Qt 的自动化测试，覆盖纯函数、数据库兼容、
   历史去重与裁剪、类型化设置、敏感展示保护及关键窗口交互。
 - README 写的是 Python 3.8+，但当前工程规则要求 Python 3.11，版本口径不一致。
-- README 提到的 `dev_start.sh` 不存在；实际开发入口是 `main.py`。
+- Python 开发入口是 `python/src/main.py`。
 - `requirements.txt` 同时包含运行依赖和打包依赖，没有开发依赖分组或锁文件。
 - 多处 UI 文案中英混用，应用名也在 Clip Panel、Clipboard、DevBox、Command 之间不统一。
 
