@@ -39,8 +39,8 @@ extension Notification.Name {
         let main = NSMenu()
 
         let appItem = NSMenuItem()
-        let appMenu = NSMenu(title: "DevBox")
-        appMenu.addItem(withTitle: "退出 DevBox", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        let appMenu = NSMenu(title: "Tiny")
+        appMenu.addItem(withTitle: "退出 Tiny", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         appItem.submenu = appMenu
         main.addItem(appItem)
 
@@ -61,9 +61,27 @@ extension Notification.Name {
         NSApp.mainMenu = main
     }
 
+    private func statusIcon() -> NSImage? {
+        let url = Bundle.main.url(forResource: "tiny_logo", withExtension: "png")
+            ?? URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .appendingPathComponent("../../../Resources/tiny_logo.png").standardizedFileURL
+        // Keep the upper-right white dog and its rounded black background together.
+        let mark = CGRect(x: 1222, y: 51, width: 440, height: 440)
+        guard let sheet = NSImage(contentsOf: url),
+              let pixels = sheet.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let icon = pixels.cropping(to: mark) else {
+            return NSImage(systemSymbolName: "doc.on.clipboard", accessibilityDescription: "Tiny")
+        }
+        let image = NSImage(cgImage: icon, size: NSSize(width: 20, height: 20))
+        image.isTemplate = false
+        image.accessibilityDescription = "Tiny"
+        return image
+    }
+
     private func buildStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.image = NSImage(systemSymbolName: "doc.on.clipboard", accessibilityDescription: "DevBox")
+        item.button?.image = statusIcon()
         let menu = NSMenu()
         menu.addItem(NSMenuItem(title: "显示/隐藏", action: #selector(toggleWindow), keyEquivalent: ""))
         menu.addItem(.separator())
@@ -112,9 +130,9 @@ extension Notification.Name {
         let key = AppSettings.keys.onboardingShown
         if let value = (try? state.database.setting(key)) ?? nil, value == "1" { return }
         let alert = NSAlert()
-        alert.messageText = "欢迎使用 DevBox"
+        alert.messageText = "欢迎使用 Tiny"
         alert.informativeText = """
-        DevBox 是一个常驻菜单栏的剪贴板与开发者小工具，没有 Dock 图标。
+        Tiny 是一个常驻菜单栏的剪贴板与开发者小工具，没有 Dock 图标。
 
         • 按 \(state.settings.hotkey) 随时唤出 / 收起面板
         • 列表里直接输入即可搜索，↑/↓ 选择，Enter 粘贴，Esc 收起面板

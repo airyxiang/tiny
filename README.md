@@ -4,10 +4,10 @@ DevBox is a macOS clipboard manager and developer panel. This repository contain
 
 | Implementation | Run from the repository root | Build and test instructions |
 | --- | --- | --- |
-| Swift, AppKit and SwiftUI | `swift run --package-path swift` | [Swift guide](swift/README.md) |
+| Tiny (Swift, AppKit and SwiftUI) | `swift run --package-path swift Tiny` | [Swift guide](swift/README.md) |
 | Python and PyQt6 | `python python/src/main.py` | [Python guide](python/README.md) |
 
-Both versions use the same [shared artwork](assets/images/) and default SQLite database. For development, set `CLIP_PANEL_DATA_DIR` to a separate directory before launching either app.
+Both versions use the same default SQLite database. For development, set `CLIP_PANEL_DATA_DIR` to a separate directory before launching either app.
 
 ## Documentation
 

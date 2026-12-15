@@ -1,7 +1,8 @@
-# DevBox Swift
+# Tiny for macOS
 
-Native macOS migration of the DevBox clipboard panel. The original Python/PyQt
-application remains in the repository and is not modified by this target.
+Tiny is the Swift version of the DevBox clipboard panel. Its executable is
+`Tiny` and its bundle identifier is `com.airyxiang.tiny`. The Swift module
+and test target retain the names `DevBox` and `DevBoxTests`.
 
 ## Source layout
 
@@ -30,13 +31,18 @@ Find the corresponding tests in [Features/LanguageTools](Tests/DevBoxTests/Featu
 cd swift
 swift test
 ./build_app.sh
-open DevBox.app
+open Tiny.app
 ```
 
-The app targets macOS 15+, uses AppKit for the floating panel and paste focus
-handoff, SwiftUI for the application UI, and the system SQLite library. It
-reads the same `devbox.db` location and preserves the existing table names and
-content type values.
+The build script creates a locally signed `Tiny.app` in this directory. It
+generates `Tiny.icns` from the upper-right dog in [tiny_logo.png](Resources/tiny_logo.png).
+The menu bar uses the same artwork at 20 pt. The script does not install the app.
+
+## Existing data
+
+Tiny requires macOS 15 or later. It continues to use
+`~/Library/Application Support/DevBox/` for `devbox.db` and `enc.key`, and
+`DevBox` as the Keychain service name. No manual file move is needed.
 
 The first release focuses on the shared core workflow: clipboard capture,
 deduplication, filtering/search, copy/paste, favorites, settings, TOTP, JSON

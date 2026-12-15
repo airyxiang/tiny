@@ -51,5 +51,8 @@ jobs:
       - name: Build and verify release app
         run: |
           ./build_app.sh
-          codesign --verify --deep --strict DevBox.app
-          cmp ../assets/images/logo.png DevBox.app/Contents/Resources/DevBoxLogo.png
+          codesign --verify --deep --strict Tiny.app
+          cmp Resources/Info.plist Tiny.app/Contents/Info.plist
+          cmp Resources/tiny_logo.png Tiny.app/Contents/Resources/tiny_logo.png
+          test -x Tiny.app/Contents/MacOS/Tiny
+          test -s Tiny.app/Contents/Resources/Tiny.icns

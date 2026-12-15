@@ -5,7 +5,7 @@ let package = Package(
     name: "DevBox",
     platforms: [.macOS(.v15)],
     products: [
-        .executable(name: "DevBox", targets: ["DevBox"]),
+        .executable(name: "Tiny", targets: ["DevBox"]),
     ],
     targets: [
         .systemLibrary(

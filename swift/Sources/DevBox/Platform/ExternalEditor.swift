@@ -28,7 +28,7 @@ final class SubEthaEditLauncher: ExternalTextEditing {
 
     func open(text: String) throws {
         let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("devbox-editor-\(UUID().uuidString.prefix(8))\(Self.suffix(for: text))")
+            .appendingPathComponent("tiny-editor-\(UUID().uuidString.prefix(8))\(Self.suffix(for: text))")
         try text.write(to: url, atomically: true, encoding: .utf8)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
