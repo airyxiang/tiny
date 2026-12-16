@@ -1,4 +1,5 @@
 /.build/
+/.pytest_cache/
 /python/.venv/
 /python/.eggs/
 /python/build/
