@@ -24,6 +24,7 @@ enum TranslationDirection {
     }
 
     static func label(for text: String, swapped: Bool) -> String {
-        languages(for: text, swapped: swapped).source == "zh-Hans" ? "中 → 英" : "英 → 中"
+        languages(for: text, swapped: swapped).source == "zh-Hans"
+            ? UIStrings.text("中 → 英", "ZH → EN") : UIStrings.text("英 → 中", "EN → ZH")
     }
 }

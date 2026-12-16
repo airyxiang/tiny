@@ -273,11 +273,22 @@ enum FocusZone: Hashable {
         items = reordered
     }
 
-    func pin(_ item: ClipboardItem) {
-        guard let index = items.firstIndex(where: { $0.id == item.id }), !items[index].pinned else { return }
-        items[index].pinned = true
-        try? database.update(items[index])
-        items = items.filter(\.pinned) + items.filter { !$0.pinned }
+    func pin(_ item: ClipboardItem) { setPinned(true, for: item) }
+
+    func setPinned(_ pinned: Bool, for item: ClipboardItem) {
+        guard let index = items.firstIndex(where: { $0.id == item.id }), items[index].pinned != pinned else { return }
+        var updated = items[index]
+        updated.pinned = pinned
+        guard (try? database.update(updated)) != nil else {
+            showToast(UIStrings.text("置顶状态保存失败", "Could not save pin status"))
+            return
+        }
+        var reordered = items
+        reordered[index] = updated
+        reordered.sort { lhs, rhs in
+            lhs.pinned == rhs.pinned ? lhs.timestamp > rhs.timestamp : lhs.pinned
+        }
+        items = reordered
     }
 
     // MARK: Detail panel

@@ -228,6 +228,10 @@ final class CalculatorModelTests: XCTestCase {
         XCTAssertEqual(model.outputs, CalculatorLogic.Outputs())
         XCTAssertFalse(model.canOpenExternal)
         XCTAssertEqual(model.scaledImageSize, CGSize(width: 320, height: 240))
+        model.actualSize()
+        XCTAssertEqual(model.scaledImageSize, model.imagePixelSize)
+        model.resetZoom()
+        XCTAssertEqual(model.imageScale, 0.4, accuracy: 0.0001)
     }
 
     func testSmallImageIsNotUpscaledAndZoomMathClamps() {

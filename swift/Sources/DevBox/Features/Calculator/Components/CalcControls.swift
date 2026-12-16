@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// Ports `EDITOR_TOOLBAR_BUTTON_STYLE`: flat 22pt buttons with checked / pressed / disabled states.
 struct CalcToolbarButtonStyle: ButtonStyle {
     enum Tint { case blue, orange }
 
@@ -45,17 +44,18 @@ private struct CalcToolbarButtonBody: View {
         if style.checked {
             return style.tint == .orange ? Color(red: 1, green: 214 / 255, blue: 153 / 255).opacity(0.98) : Theme.textPrimary
         }
-        return (configuration.isPressed || hovering) ? Theme.textPrimary : Theme.textSecondary
+        return Theme.textPrimary
     }
 
     var body: some View {
         configuration.label
-            .font(.system(size: 13))
+            .font(.system(size: 12))
             .foregroundStyle(foreground)
-            .padding(.horizontal, style.width == nil ? 10 : 0)
+            .lineLimit(1)
+            .padding(.horizontal, style.width == nil ? 8 : 0)
             .frame(width: style.width)
             .frame(minWidth: style.minWidth)
-            .frame(height: 22)
+            .frame(height: 25)
             .background(fill, in: RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous).stroke(stroke, lineWidth: 1))
             .contentShape(Rectangle())
@@ -67,7 +67,6 @@ private struct CalcToolbarButtonBody: View {
 struct CalcSectionHeader: View {
     let title: String
     let expanded: Bool
-    var tooltip: String?
     let action: () -> Void
     @State private var hovering = false
 
@@ -77,117 +76,69 @@ struct CalcSectionHeader: View {
                 Image(systemName: expanded ? "chevron.down" : "chevron.right")
                     .font(.system(size: 10, weight: .bold))
                     .frame(width: 14)
-                Text(title).font(.system(size: 11, weight: .semibold))
+                Text(title).font(.system(size: 12, weight: .semibold))
                 Spacer(minLength: 0)
             }
             .foregroundStyle(Theme.textPrimary)
             .padding(.horizontal, 8)
-            .frame(maxWidth: .infinity, minHeight: 35, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 27, alignment: .leading)
             .background(hovering ? Theme.surfaceHover : Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous).stroke(Theme.border, lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help(tooltip ?? "")
+        .help((expanded ? UIStrings.text("收起", "Collapse ") : UIStrings.text("展开", "Expand ")) + title)
     }
 }
 
-private final class CalcDoubleClickField: NSTextField {
-    var onDoubleClick: (() -> Void)?
-
-    override func mouseDown(with event: NSEvent) {
-        if event.clickCount == 2, onDoubleClick != nil {
-            onDoubleClick?()
-            return
-        }
-        super.mouseDown(with: event)
-    }
-}
-
-/// Read-only, selectable single-line value (stands in for a read-only `QLineEdit`).
-struct CalcValueField: NSViewRepresentable {
-    let value: String
-    var color: NSColor
-    var toolTip: String?
-    var onDoubleClick: (() -> Void)?
-
-    func makeNSView(context: Context) -> NSTextField {
-        let field = CalcDoubleClickField(labelWithString: "")
-        field.isSelectable = true
-        field.isBordered = false
-        field.drawsBackground = false
-        field.font = .systemFont(ofSize: 13)
-        field.lineBreakMode = .byTruncatingTail
-        field.usesSingleLineMode = true
-        field.appearance = NSAppearance(named: .darkAqua)
-        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        return field
-    }
-
-    func updateNSView(_ field: NSTextField, context: Context) {
-        guard let field = field as? CalcDoubleClickField else { return }
-        if field.stringValue != value { field.stringValue = value }
-        field.textColor = color
-        field.toolTip = toolTip
-        field.onDoubleClick = onDoubleClick
-    }
-
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSTextField, context: Context) -> CGSize? {
-        CGSize(width: proposal.width ?? 100, height: 17)
-    }
-}
-
-/// One row value of a conversion section (`CONVERSION_STYLE`).
 struct CalcConversionField: View {
     let label: String
     let value: String
+    var labelWidth: CGFloat = 32
+    var tint = Theme.mint
+    var alwaysShowCopy = false
     let onCopy: () -> Void
+    @State private var hovering = false
+    @State private var copied = false
 
     var body: some View {
-        CalcValueField(
-            value: value,
-            color: NSColor(srgbRed: 0, green: 1, blue: 0, alpha: 1),
-            toolTip: "双击复制 \(label)",
-            onDoubleClick: onCopy
-        )
-        .frame(height: 17)
-        .padding(5)
-        .background(Color.black.opacity(100 / 255), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).stroke(Color(red: 0x55 / 255, green: 0x55 / 255, blue: 0x55 / 255), lineWidth: 1))
-        .contentShape(Rectangle())
-        .onTapGesture(count: 2, perform: onCopy)
-        .help(UIStrings.text("双击复制 \(label)", "Double-click to copy \(label)"))
-    }
-}
-
-/// Timestamp / UTC Time field (`#calculator_panel QLineEdit`).
-struct CalcDateField: View {
-    let title: String
-    let placeholder: String
-    let value: String
-    let minWidth: CGFloat
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.system(size: 13)).foregroundStyle(Theme.textPrimary)
-            ZStack(alignment: .leading) {
-                if value.isEmpty {
-                    Text(placeholder).font(.system(size: 13)).foregroundStyle(Color.white.opacity(0.35))
+        Button {
+            guard !value.isEmpty else { return }
+            onCopy()
+            copied = true
+        } label: {
+            HStack(spacing: 5) {
+                Text(label).font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1).frame(width: labelWidth, alignment: .leading)
+                HStack(spacing: 3) {
+                    Text(value.isEmpty ? "—" : value)
+                        .font(Theme.mono).lineLimit(1).truncationMode(.middle)
+                        .foregroundStyle(value.isEmpty ? Theme.textMuted : tint)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if !value.isEmpty && (hovering || copied || alwaysShowCopy) {
+                        Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                            .font(.system(size: 11)).foregroundStyle(copied ? Theme.success : Theme.textSecondary)
+                    }
                 }
-                CalcValueField(value: value, color: NSColor(srgbRed: 170 / 255, green: 1, blue: 170 / 255, alpha: 0.95))
+                .padding(.horizontal, 6).frame(height: 23)
+                .background(Theme.result, in: RoundedRectangle(cornerRadius: 5))
+                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(hovering ? tint : Theme.border))
             }
-            .frame(height: 17)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background(Theme.inputFill, in: RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous).stroke(Theme.borderStrong, lineWidth: 1))
+            .contentShape(Rectangle())
         }
-        .frame(minWidth: minWidth)
+        .buttonStyle(.plain)
+        .allowsHitTesting(!value.isEmpty)
+        .onHover { hovering = $0 }
+        .help(value.isEmpty ? "" : UIStrings.text("点击复制 ", "Click to copy ") + label)
+        .task(id: copied) {
+            guard copied else { return }
+            try? await Task.sleep(for: .milliseconds(800))
+            if !Task.isCancelled { copied = false }
+        }
     }
 }
 
-/// Collapsible section with a grid of labelled values.
 struct CalcConversionSectionView: View {
     let section: ConversionSection
     let rows: [ConversionRow]
@@ -197,24 +148,19 @@ struct CalcConversionSectionView: View {
     let onCopy: (_ label: String, _ value: String) -> Void
 
     var body: some View {
-        VStack(spacing: 4) {
-            CalcSectionHeader(
-                title: section.title,
-                expanded: expanded,
-                tooltip: (expanded ? "收起" : "展开") + section.title,
-                action: onToggle
-            )
+        VStack(spacing: 2) {
+            CalcSectionHeader(title: section.title, expanded: expanded) {
+                withAnimation(.easeOut(duration: 0.15)) { onToggle() }
+            }
             if expanded {
-                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
-                    ForEach(rows) { row in
-                        let value = outputs[keyPath: row.value]
-                        GridRow {
-                            Text(row.label).font(.system(size: 13)).foregroundStyle(Color.white)
-                            CalcConversionField(label: row.label, value: value) { onCopy(row.label, value) }
-                        }
+                ForEach(rows) { row in
+                    let value = outputs[keyPath: row.value]
+                    CalcConversionField(label: row.label, value: value,
+                                        labelWidth: section == .codec ? 104 : 58,
+                                        tint: section == .numbers ? Theme.mint : Theme.translatedText) {
+                        onCopy(row.label, value)
                     }
                 }
-                .padding(EdgeInsets(top: 4, leading: 8, bottom: 8, trailing: 0))
             }
         }
     }

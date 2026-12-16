@@ -13,7 +13,7 @@ struct FlowLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let result = arrange(width: bounds.width, subviews: subviews)
         for (index, origin) in result.origins.enumerated() {
-            subviews[index].place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y), proposal: .unspecified)
+            subviews[index].place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y), proposal: ProposedViewSize(width: bounds.width, height: nil))
         }
     }
 
@@ -21,7 +21,7 @@ struct FlowLayout: Layout {
         var origins: [CGPoint] = []
         var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0, maxX: CGFloat = 0
         for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
+            let size = subview.sizeThatFits(ProposedViewSize(width: width.isFinite ? width : nil, height: nil))
             if x > 0, x + size.width > width { y += rowHeight + vSpacing; x = 0; rowHeight = 0 }
             origins.append(CGPoint(x: x, y: y))
             x += size.width + hSpacing
@@ -44,7 +44,19 @@ private enum TagPrompt: Identifiable {
     }
 }
 
+struct AddFavoriteDialog: View {
+    @EnvironmentObject var state: AppState
+    let itemID: Int64
+
+    var body: some View {
+        FavoriteTagDialog(title: UIStrings.text("添加收藏标签", "Add favorite tag"), label: UIStrings.text("请输入收藏标签（最多20字符）：", "Enter a favorite tag (up to 20 characters):"), initial: "") { tag in
+            state.addFavorite(itemID: itemID, tag: tag)
+        }
+    }
+}
+
 struct FavoritesSection: View {
+    @State private var hoveredID: Int64?
     @EnvironmentObject var state: AppState
     @State private var prompt: TagPrompt?
     @State private var dropTargeted = false
@@ -53,7 +65,8 @@ struct FavoritesSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(UIStrings.text("收藏夹", "Favorites")).font(.system(size: 13)).foregroundStyle(.white)
+            SectionHeading(title: UIStrings.text("收藏", "Favorites") + " (\(state.visibleFavorites.count))",
+                           icon: "star.fill", tint: .yellow)
             ScrollViewReader { proxy in
                 ScrollView {
                     Group {
@@ -62,16 +75,15 @@ struct FavoritesSection: View {
                                 .font(.system(size: 12)).foregroundStyle(Theme.textMuted)
                                 .frame(maxWidth: .infinity, minHeight: 36)
                         } else {
-                            FlowLayout(hSpacing: 8, vSpacing: 6) {
+                            FlowLayout(hSpacing: 6, vSpacing: 5) {
                                 ForEach(state.visibleFavorites) { item in chip(item).id(item.id) }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
-                    .padding(8)
+                    .padding(.vertical, 5)
                 }
                 .frame(minHeight: 64)
-                .surface()
                 .overlay(RoundedRectangle(cornerRadius: Theme.sectionRadius, style: .continuous).stroke(Theme.accent, lineWidth: dropTargeted ? 2 : 0))
                 .onChange(of: state.selectedFavoriteID) { _, id in
                     if let id { withAnimation(.easeOut(duration: 0.12)) { proxy.scrollTo(id) } }
@@ -82,9 +94,7 @@ struct FavoritesSection: View {
         .sheet(item: $prompt) { current in
             switch current {
             case .add(let itemID):
-                FavoriteTagDialog(title: UIStrings.text("添加收藏标签", "Add favorite tag"), label: UIStrings.text("请输入收藏标签（最多20字符）：", "Enter a favorite tag (up to 20 characters):"), initial: "") { tag in
-                    state.addFavorite(itemID: itemID, tag: tag)
-                }
+                AddFavoriteDialog(itemID: itemID).environmentObject(state)
             case .rename(let item):
                 FavoriteTagDialog(title: UIStrings.text("修改收藏标签", "Edit favorite tag"), label: UIStrings.text("请输入新的标签（最多20字符）：", "Enter a new tag (up to 20 characters):"), initial: item.tags.joined(separator: " / ")) { tag in
                     state.renameFavorite(item, to: tag)
@@ -96,12 +106,16 @@ struct FavoritesSection: View {
     private func chip(_ item: ClipboardItem) -> some View {
         let selected = state.selectedFavoriteID == item.id
         let label = item.tags.isEmpty ? emptyTagLabel(for: item) : item.tags.joined(separator: " / ")
-        return Text(label)
+        return HStack(spacing: 5) {
+            Circle().fill(Theme.palette(item.contentType).tint).frame(width: 6, height: 6)
+            Text(label)
+        }
             .font(.system(size: 13))
             .lineLimit(1)
             .foregroundStyle(selected ? Color.white : Theme.textPrimary)
-            .padding(.horizontal, 10).padding(.vertical, 7)
-            .background(selected ? Theme.accentSelected : Theme.control, in: RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous))
+            .padding(.horizontal, 7).padding(.vertical, 5)
+            .background(selected ? Theme.accentSelected : hoveredID == item.id ? Theme.controlHover : Theme.result, in: RoundedRectangle(cornerRadius: 7))
+            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(selected ? Theme.accent : Theme.border))
             .contentShape(RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous))
             .overlay(FavoriteClickTarget { clickCount in
                 state.selectedFavoriteID = item.id
@@ -109,6 +123,8 @@ struct FavoritesSection: View {
                 state.showDetail(item)
                 if clickCount == 2 { state.copyFavorite(item, paste: false) }
             })
+            .help(item.tags.joined(separator: " / "))
+            .onHover { hoveredID = $0 ? item.id : nil }
             .contextMenu {
                 Button(UIStrings.text("修改标签", "Edit tag")) { state.selectedFavoriteID = item.id; prompt = .rename(item) }
                 Button(UIStrings.text("取消收藏", "Remove favorite")) { state.removeFavoriteItem(item) }

@@ -2,16 +2,12 @@ import SwiftUI
 
 enum SideStyle {
     static let dialogBackground = Color(white: 0.24)
-    static let rowFill = Color.white.opacity(0.08)
     static let selectorFill = Color.white.opacity(0.10)
     static let selectorFillHover = Color.white.opacity(0.15)
-    static let flashFill = Theme.accent.opacity(0.58)
-    static let flashBorder = Color(red: 120 / 255, green: 200 / 255, blue: 1).opacity(0.95)
-
     static func progressColor(remaining: Int) -> Color {
-        if remaining <= 7 { return Color(red: 1, green: 69 / 255, blue: 58 / 255).opacity(0.95) }
-        if remaining <= 15 { return Color(red: 1, green: 159 / 255, blue: 10 / 255).opacity(0.95) }
-        return Color(red: 52 / 255, green: 199 / 255, blue: 89 / 255).opacity(0.95)
+        if remaining <= 5 { return Theme.danger }
+        if remaining <= 10 { return Theme.warning }
+        return Theme.accent
     }
 }
 
@@ -29,13 +25,9 @@ struct MFASection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("2FA (\(state.mfa.count))").font(.system(size: 13)).foregroundStyle(.white)
+                SectionHeading(title: "2FA (\(state.mfa.count))", icon: "checkmark.shield.fill", tint: Theme.mint)
                 Spacer()
-                Button { showAdd = true } label: {
-                    Text("+").font(.system(size: 14)).frame(width: 20, height: 20).contentShape(Rectangle())
-                }
-                .buttonStyle(PanelButtonStyle(fill: .clear, radius: 3))
-                .help(UIStrings.text("添加 2FA", "Add 2FA"))
+                PanelAction(icon: "plus", title: UIStrings.text("添加 2FA", "Add 2FA")) { showAdd = true }
             }
             VStack(spacing: 8) {
                 if let current {
@@ -46,10 +38,10 @@ struct MFASection: View {
                         .padding(8)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                if state.windowVisible { progressBar }
             }
-            .padding(8)
-            .surface()
+            .padding(10)
+            .background(flashOn ? Theme.success.opacity(0.24) : Theme.result, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(flashOn ? Theme.success : Theme.border))
         }
         .sheet(isPresented: $showAdd) { MFAAddDialog().environmentObject(state) }
         .alert("删除 2FA", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), presenting: pendingDelete) { secret in
@@ -63,13 +55,36 @@ struct MFASection: View {
     private func row(for secret: MFASecret) -> some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let code = TOTP.code(secret: secret.secret, date: context.date) ?? "------"
-            HStack(spacing: 8) {
-                selector(current: secret)
-                codeField(code)
+            let remaining = 30 - Int(context.date.timeIntervalSince1970) % 30
+            let color = SideStyle.progressColor(remaining: remaining)
+            VStack(spacing: 7) {
+                HStack(spacing: 6) {
+                    selector(current: secret).help(secret.name)
+                    Button { copy(code) } label: {
+                        HStack(spacing: 7) {
+                            Text("\(code.prefix(3)) \(code.suffix(3))")
+                                .font(.system(size: 22, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(Theme.mint)
+                            Image(systemName: flashOn ? "checkmark" : "doc.on.doc")
+                                .font(.system(size: 13)).foregroundStyle(flashOn ? Theme.success : Theme.textSecondary)
+                        }
+                        .fixedSize()
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(UIStrings.text("单击复制验证码", "Click to copy code"))
+                }
+                HStack(spacing: 8) {
+                    GeometryReader { proxy in
+                        Capsule().fill(Theme.control)
+                            .overlay(alignment: .leading) {
+                                Capsule().fill(color).frame(width: proxy.size.width * CGFloat(remaining) / 30)
+                            }
+                    }
+                    .frame(height: 4)
+                    Text("\(remaining)s").font(Theme.mono).foregroundStyle(color).frame(width: 28)
+                }
             }
-            .padding(8)
-            .background(SideStyle.rowFill, in: RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous).stroke(Theme.border, lineWidth: 1))
             .contextMenu {
                 Button(UIStrings.text("复制验证码", "Copy code")) { copy(code) }
                 Button(UIStrings.text("删除", "Delete"), role: .destructive) { pendingDelete = secret }
@@ -101,51 +116,14 @@ struct MFASection: View {
         .help(UIStrings.text("选择 2FA 条目", "Select 2FA entry"))
     }
 
-    private func codeField(_ code: String) -> some View {
-        Text(code)
-            .font(.system(size: 13, design: .monospaced))
-            .foregroundStyle(flashOn ? Color.white : Theme.monoGreen)
-            .padding(.horizontal, 10).padding(.vertical, 7)
-            .frame(width: 120)
-            .background(flashOn ? SideStyle.flashFill : Theme.inputFill, in: RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous).stroke(flashOn ? SideStyle.flashBorder : Theme.borderStrong, lineWidth: 1))
-            .contentShape(Rectangle())
-            .onTapGesture { copy(code) }
-            .onHover { $0 ? NSCursor.pointingHand.push() : NSCursor.pop() }
-            .help(UIStrings.text("单击复制验证码", "Click to copy code"))
-    }
-
-    private var progressBar: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            let remaining = 30 - Int(context.date.timeIntervalSince1970) % 30
-            GeometryReader { proxy in
-                ZStack {
-                    RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.white.opacity(0.10))
-                    HStack(spacing: 0) {
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(SideStyle.progressColor(remaining: remaining))
-                            .frame(width: proxy.size.width * CGFloat(remaining) / 30)
-                        Spacer(minLength: 0)
-                    }
-                    Text(UIStrings.text("剩余 \(remaining)s", "\(remaining)s left")).font(.system(size: 10)).foregroundStyle(Color.white.opacity(0.86))
-                }
-            }
-            .frame(height: 16)
-            .animation(.linear(duration: 0.25), value: remaining)
-        }
-    }
-
     private func copy(_ code: String) {
         guard code != "------" else { return }
         state.copyMFACode(code)
         flashTask?.cancel()
+        flashOn = true
         flashTask = Task { @MainActor in
-            for phase in 0..<4 {
-                flashOn = phase % 2 == 0
-                try? await Task.sleep(for: .milliseconds(90))
-                if Task.isCancelled { return }
-            }
-            flashOn = false
+            try? await Task.sleep(for: .milliseconds(200))
+            if !Task.isCancelled { flashOn = false }
         }
     }
 }

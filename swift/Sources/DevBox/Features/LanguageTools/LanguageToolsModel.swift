@@ -10,6 +10,7 @@ struct ToolSectionState: Equatable {
     static let idleStatus = "等待内容"
     var text = ""
     var status = idleStatus
+    var isLoading = false
     var canCopy: Bool { !text.isEmpty }
 }
 
@@ -159,7 +160,7 @@ final class LanguageToolsModel: ObservableObject {
             return
         }
         let (source, target) = TranslationDirection.languages(for: content, swapped: swapped)
-        translation = ToolSectionState(status: UIStrings.text("正在使用 Apple 本地翻译…", "Using Apple on-device translation…"))
+        translation = ToolSectionState(status: UIStrings.text("正在使用 Apple 本地翻译…", "Using Apple on-device translation…"), isLoading: true)
         tasks[.translation] = Task { [weak self, translator] in
             let outcome = await translator.translate(text: text, source: source, target: target)
             self?.finishTranslation(token, outcome)
@@ -175,7 +176,7 @@ final class LanguageToolsModel: ObservableObject {
             ocr = ToolSectionState(status: UIStrings.text("图片缺少内容哈希，无法缓存识别结果", "Image has no content hash; OCR result cannot be cached"))
             return
         }
-        ocr = ToolSectionState(status: UIStrings.text("正在使用 Apple Vision 提取文字…", "Extracting text with Apple Vision…"))
+        ocr = ToolSectionState(status: UIStrings.text("正在使用 Apple Vision 提取文字…", "Extracting text with Apple Vision…"), isLoading: true)
         tasks[.ocr] = Task { [weak self, ocrService, content, contentHash, pngData, store] in
             var hash = contentHash
             if hash.isEmpty { hash = await Task.detached { AppState.sha256(content) }.value }

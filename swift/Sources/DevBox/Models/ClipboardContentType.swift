@@ -11,7 +11,7 @@ enum ClipboardContentType: String, Codable, CaseIterable {
         case .text: UIStrings.text("文本", "Text")
         case .image: UIStrings.text("图片", "Image")
         case .url: UIStrings.text("链接", "Link")
-        case .file: UIStrings.text("对象", "File")
+        case .file: UIStrings.text("文件", "File")
         }
     }
 

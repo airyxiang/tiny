@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// Rounded search field matching Python `SEARCH_STYLE`; forwards navigation keys to `AppState`.
 struct SearchField: View {
     @EnvironmentObject var state: AppState
     let placeholder: String
@@ -13,10 +12,10 @@ struct SearchField: View {
             .font(.system(size: 13))
             .foregroundStyle(.white.opacity(0.90))
             .tint(Theme.accent)
-            .padding(.horizontal, 12).padding(.vertical, 7)
-            .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.18), lineWidth: 1))
-            .padding(6)
+            .padding(.leading, 32).padding(.trailing, 10).padding(.vertical, 8)
+            .overlay(alignment: .leading) { Image(systemName: "magnifyingglass").foregroundStyle(Theme.textSecondary).padding(.leading, 10).allowsHitTesting(false) }
+            .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Color.white.opacity(0.18), lineWidth: 1))
             .focused(focus, equals: .search)
             .onKeyPress(phases: [.down, .repeat]) { state.handleSearchKey($0) }
             .onReceive(NotificationCenter.default.publisher(for: .devBoxSearchSelectAll)) { _ in

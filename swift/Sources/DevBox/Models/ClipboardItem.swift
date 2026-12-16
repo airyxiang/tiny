@@ -10,6 +10,34 @@ struct ClipboardItem: Identifiable, Hashable {
     var encrypted: Bool
     var contentHash: String?
 
+    init(id: Int64, content: String, contentType: ClipboardContentType, timestamp: Date,
+         tags: [String], pinned: Bool, encrypted: Bool, contentHash: String?) {
+        self.id = id
+        self.content = content
+        // Classify both pasteboard snapshots and decrypted legacy rows before filtering or deduplication.
+        self.contentType = contentType == .text && Self.isWebLink(content) ? .url : contentType
+        self.timestamp = timestamp
+        self.tags = tags
+        self.pinned = pinned
+        self.encrypted = encrypted
+        self.contentHash = contentHash
+    }
+
+    private static func isWebLink(_ content: String) -> Bool {
+        let text = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        let prefix = text.prefix(8).lowercased()
+        let bare = prefix.hasPrefix("www.")
+        guard bare || prefix.hasPrefix("http://") || prefix.hasPrefix("https://"),
+              text.rangeOfCharacter(from: .whitespacesAndNewlines.union(.controlCharacters)) == nil,
+              let url = URLComponents(string: bare ? "https://" + text : text),
+              let host = url.host, !host.isEmpty, !host.contains(".."),
+              !host.hasPrefix("."), !host.contains(where: { $0.isWhitespace }) else { return false }
+        if bare {
+            return url.user == nil && host.split(separator: ".").count >= 3
+        }
+        return true
+    }
+
     // Immutable content and tags let reordered copies share derived data.
     private let cache = Derived()
     // The cache must not affect value equality or hashing of a ClipboardItem.

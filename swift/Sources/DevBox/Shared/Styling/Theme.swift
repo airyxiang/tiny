@@ -1,20 +1,42 @@
 import SwiftUI
 import AppKit
 
-/// Visual tokens ported 1:1 from the Python app (`ui/tokens.py` + `ui/styles.py`).
-/// All UI must reference these instead of hard-coding colors / radii.
 enum Theme {
-    static let accent = Color(red: 10 / 255, green: 132 / 255, blue: 1)
-    static let accentSelected = accent.opacity(0.70)
-    static let accentNS = NSColor(srgbRed: 10 / 255, green: 132 / 255, blue: 1, alpha: 1)
+    private static func rgb(_ hex: Int) -> Color {
+        Color(red: Double(hex >> 16) / 255, green: Double((hex >> 8) & 255) / 255, blue: Double(hex & 255) / 255)
+    }
 
-    /// `#background`: rgba(28,28,30,0.88), 1px border white 16%, radius 14
-    static let panelBackground = Color(red: 28 / 255, green: 28 / 255, blue: 30 / 255).opacity(0.88)
-    static let panelOpaqueBackground = Color(red: 28 / 255, green: 28 / 255, blue: 30 / 255)
+    static let accent = rgb(0x579DFF)
+    static let accentSelected = rgb(0x233348)
+    static let accentNS = NSColor(accent)
+    static let card = rgb(0x232428)
+    static let cardHover = rgb(0x2C2D32)
+    static let toolbar = rgb(0x292B31)
+    static let history = rgb(0x1D1F24)
+    static let sidebar = rgb(0x262830)
+    static let tools = rgb(0x22242A)
+    static let result = rgb(0x151A20)
+    static let translation = rgb(0x19232F)
+    static let translatedText = rgb(0xC4DFFF)
+    static let mint = rgb(0x93E6C0)
+
+    static func palette(_ type: ClipboardContentType) -> (fill: Color, tint: Color) {
+        switch type {
+        case .text: (rgb(0x232D3D), rgb(0x82B1FF))
+        case .url: (rgb(0x30283F), rgb(0xBA99FF))
+        case .image: (rgb(0x20342F), rgb(0x68D5AB))
+        case .file: (rgb(0x382F24), rgb(0xF2BB76))
+        }
+    }
+
+    static let divider = rgb(0x303238)
+    static let success = rgb(0x43C781)
+    static let warning = rgb(0xF5A64A)
+    static let danger = rgb(0xFF625A)
+    static let panelOpaqueBackground = rgb(0x17181C)
+    static let panelBackground = panelOpaqueBackground.opacity(0.94)
     static let panelBorder = Color.white.opacity(0.16)
-    static let panelRadius: CGFloat = 14
-
-    /// Section surface (history list, MFA, favorites, calculator): white 6% + border white 14%, radius 12
+    static let panelRadius: CGFloat = 16
     static let surface = Color.white.opacity(0.06)
     static let surfaceHover = Color.white.opacity(0.12)
     static let control = Color.white.opacity(0.10)
@@ -23,8 +45,8 @@ enum Theme {
     static let borderStrong = Color.white.opacity(0.18)
     static let sectionRadius: CGFloat = 12
 
-    static let textPrimary = Color.white.opacity(0.92)
-    static let textSecondary = Color.white.opacity(0.55)
+    static let textPrimary = rgb(0xF2F2F4)
+    static let textSecondary = rgb(0x999CA5)
     static let textMuted = Color.white.opacity(0.40)
     static let monoGreen = Color(red: 170 / 255, green: 1, blue: 170 / 255).opacity(0.95)
     static let inputFill = Color.black.opacity(0.35)
@@ -35,7 +57,7 @@ enum Theme {
 
     /// Dark popup (menus, combo lists): #26262a
     static let popup = Color(red: 0x26 / 255, green: 0x26 / 255, blue: 0x2a / 255)
-    static let editorBackground = Color(red: 0x3a / 255, green: 0x3a / 255, blue: 0x3a / 255)
+    static let editorBackground = rgb(0x14161B)
 
     static let trafficClose = Color(red: 0xFC / 255, green: 0x57 / 255, blue: 0x53 / 255)
     static let trafficMin = Color(red: 0xFD / 255, green: 0xBC / 255, blue: 0x40 / 255)
@@ -43,23 +65,68 @@ enum Theme {
 
     static let mono = Font.system(size: 12, design: .monospaced)
 
-    /// Card background per content type (list delegate paints dark text on these light fills).
-    static func cardColor(for type: ClipboardContentType, pinned: Bool) -> Color {
-        let base: (Double, Double, Double)
-        switch type {
-        case .text: base = (0xE8, 0xF0, 0xFE)
-        case .image: base = (0xE6, 0xF4, 0xEA)
-        case .url: base = (0xF3, 0xE8, 0xFD)
-        case .file: base = (0xFE, 0xF3, 0xE2)
+}
+
+/// Compact actions shared across headers, history cards and the editor.
+struct PanelAction: View {
+    let icon: String
+    let title: String
+    var active = false
+    var confirmsCopy = false
+    let action: () -> Void
+    @Environment(\.isEnabled) private var enabled
+    @State private var hovering = false
+    @State private var copied = false
+
+    var body: some View {
+        Button {
+            action()
+            if confirmsCopy { copied = true }
+        } label: {
+            Image(systemName: copied ? "checkmark" : icon)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(copied ? Theme.success : active ? Theme.accent : hovering ? Theme.textPrimary : Theme.textSecondary)
+                .frame(width: 26, height: 25)
+                .background(active ? Theme.accent.opacity(0.15) : hovering ? Theme.control : .clear,
+                            in: RoundedRectangle(cornerRadius: Theme.radiusSM))
+                .contentShape(Rectangle())
         }
-        var (r, g, b) = base
-        if pinned { // blend 25% toward #FFF2CC
-            r = r * 0.75 + 0xFF * 0.25; g = g * 0.75 + 0xF2 * 0.25; b = b * 0.75 + 0xCC * 0.25
+        .buttonStyle(.plain)
+        .focusable(false)
+        .opacity(enabled ? 1 : 0.45)
+        .onHover { hovering = $0 }
+        .help(title)
+        .accessibilityLabel(title)
+        .task(id: copied) {
+            guard copied else { return }
+            try? await Task.sleep(for: .milliseconds(800))
+            if !Task.isCancelled { copied = false }
         }
-        return Color(red: r / 255, green: g / 255, blue: b / 255).opacity(210 / 255)
     }
-    static let cardText = Color(red: 0x1f / 255, green: 0x1f / 255, blue: 0x1f / 255)
-    static let cardSubtitle = Color(red: 0x4A / 255, green: 0x4A / 255, blue: 0x4A / 255)
+}
+
+struct SectionHeading: View {
+    let title: String
+    let icon: String
+    let tint: Color
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon).foregroundStyle(tint)
+            Text(title).foregroundStyle(Theme.textPrimary)
+        }
+        .font(.system(size: 14, weight: .semibold))
+        .lineLimit(1)
+    }
+}
+
+extension View {
+    func panelSurface(_ fill: Color = Theme.tools) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
+        return background(fill, in: shape)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Theme.border))
+    }
 }
 
 /// Rounded "surface" container used by every section.

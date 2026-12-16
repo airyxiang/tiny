@@ -8,6 +8,8 @@ struct LayoutSplit<First: View, Second: View>: View {
     let firstMinimum: CGFloat
     let secondMinimum: CGFloat
     let onEnd: () -> Void
+    var hideFirst = false
+    var hideSecond = false
     @ViewBuilder let first: () -> First
     @ViewBuilder let second: () -> Second
     @State private var dragRatio: Double?
@@ -23,16 +25,28 @@ struct LayoutSplit<First: View, Second: View>: View {
             let scale = min(1, available / max(1, minimumTotal))
             let lower = firstMinimum * scale
             let upper = max(lower, available - secondMinimum * scale)
-            let length = min(upper, max(lower, available * (dragRatio ?? ratio)))
+            let preferred = min(upper, max(lower, available * (dragRatio ?? ratio)))
+            let length = hideSecond ? extent : hideFirst ? 0 : preferred
+            let remaining = hideFirst ? extent : hideSecond ? 0 : available - length
             let layout = vertical ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
             layout {
                 first()
+                    .frame(width: vertical ? nil : max(length, lower), height: vertical ? max(length, lower) : nil)
+                    .opacity(hideFirst ? 0 : 1)
+                    .allowsHitTesting(!hideFirst)
+                    .accessibilityHidden(hideFirst)
                     .frame(width: vertical ? nil : length, height: vertical ? length : nil)
                     .clipped()
-                Rectangle()
-                    .fill(Color.white.opacity(hovering ? 0.28 : 0.08))
+                Capsule()
+                    .fill(hovering ? Theme.accent : Theme.borderStrong)
+                    .frame(width: vertical ? 36 : 3, height: vertical ? 3 : 36)
+                    .frame(maxWidth: vertical ? .infinity : 10, maxHeight: vertical ? 10 : .infinity)
                     .frame(width: vertical ? nil : 10, height: vertical ? 10 : nil)
+                    .frame(width: !vertical && (hideFirst || hideSecond) ? 0 : nil,
+                           height: vertical && (hideFirst || hideSecond) ? 0 : nil)
                     .contentShape(Rectangle())
+                    .opacity(hideFirst || hideSecond ? 0 : 1)
+                    .allowsHitTesting(!hideFirst && !hideSecond)
                     .onHover { inside in
                         hovering = inside
                         if inside { (vertical ? NSCursor.resizeUpDown : NSCursor.resizeLeftRight).push() }
@@ -51,7 +65,11 @@ struct LayoutSplit<First: View, Second: View>: View {
                             onEnd()
                         })
                 second()
-                    .frame(width: vertical ? nil : available - length, height: vertical ? available - length : nil)
+                    .frame(width: vertical ? nil : max(remaining, secondMinimum * scale), height: vertical ? max(remaining, secondMinimum * scale) : nil)
+                    .opacity(hideSecond ? 0 : 1)
+                    .allowsHitTesting(!hideSecond)
+                    .accessibilityHidden(hideSecond)
+                    .frame(width: vertical ? nil : remaining, height: vertical ? remaining : nil)
                     .clipped()
             }
             .coordinateSpace(name: coordinates)
@@ -65,21 +83,23 @@ struct RightColumn: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SearchField(placeholder: UIStrings.text("搜索内容或标签...", "Search content or tags..."), focus: focus)
-            if state.settings.mfaEnabled { MFASection() }
+            if state.settings.mfaEnabled { MFASection().padding(9).panelSurface(Theme.sidebar) }
             if state.settings.favoritesEnabled {
-                FavoritesSection()
+                FavoritesSection().padding(9).panelSurface(Theme.sidebar)
                     .focusable()
                     .focusEffectDisabled()
                     .focused(focus, equals: .favorites)
                     .onKeyPress(phases: [.down, .repeat]) { state.handleFavoritesKey($0) }
             }
-            Spacer(minLength: 0)
+            if !state.settings.favoritesEnabled { Spacer(minLength: 0) }
         }
     }
 }
 
+enum ToolPaneMode { case regular, collapsed, editor }
+
 struct MainView: View {
+    @State private var pane: ToolPaneMode = .regular
     @EnvironmentObject var state: AppState
     @FocusState private var focus: FocusZone?
 
@@ -88,13 +108,30 @@ struct MainView: View {
             RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous)
                 .fill(state.windowOpacity >= 100 ? Theme.panelOpaqueBackground : Theme.panelBackground)
             RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous).stroke(Theme.panelBorder, lineWidth: 1)
-            VStack(spacing: 10) {
-                TitleBarView()
+            VStack(spacing: 0) {
+                VStack(spacing: 4) {
+                    TitleBarView()
+                    HStack(spacing: 12) {
+                        if !state.minimalMode { FilterRow(); Spacer(minLength: 0) }
+                        SearchField(placeholder: UIStrings.text("搜索剪贴板内容或收藏标签…", "Search clipboard or favorite tags…"), focus: $focus)
+                            .frame(maxWidth: state.minimalMode ? .infinity : 420)
+                        if state.settings.calculatorEnabled && !state.minimalMode {
+                            PanelAction(icon: "rectangle.bottomthird.inset.filled",
+                                        title: pane == .collapsed ? UIStrings.text("展开工具区", "Show tools") : UIStrings.text("收起工具区", "Hide tools"),
+                                        active: pane != .collapsed) {
+                                pane = pane == .collapsed ? .regular : .collapsed
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 16).padding(.vertical, 4)
+                .background(Theme.toolbar)
+                Divider()
                 if state.settings.calculatorEnabled && !state.minimalMode {
                     LayoutSplit(vertical: true, ratio: Binding(
                         get: { 1 - state.settings.calculatorHeightRatio },
                         set: { state.settings.calculatorHeightRatio = 1 - $0 }
-                    ), firstMinimum: 220, secondMinimum: 260, onEnd: state.saveLayout) {
+                    ), firstMinimum: 220, secondMinimum: 260, onEnd: state.saveLayout, hideFirst: pane == .editor, hideSecond: pane == .collapsed) {
                         middle
                     } second: {
                         calculator
@@ -103,7 +140,8 @@ struct MainView: View {
                     middle
                 }
             }
-            .padding(10)
+            .animation(.easeInOut(duration: 0.18), value: pane)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.panelRadius))
         }
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
@@ -114,6 +152,12 @@ struct MainView: View {
                 DiffDialog(left: pair.left.content, right: pair.right.content)
             }
         }
+        .onChange(of: state.minimalMode) { _, minimal in
+            if minimal && pane == .editor { pane = .regular }
+        }
+        .onChange(of: pane) { _, mode in
+            if mode == .collapsed { state.focusZone = .search; focus = .search }
+        }
         .onChange(of: state.focusZone) { _, zone in focus = zone }
         .onChange(of: focus) { _, zone in if let zone { state.focusZone = zone } }
         .onAppear { focus = state.focusZone }
@@ -121,18 +165,20 @@ struct MainView: View {
 
     @ViewBuilder private var middle: some View {
         if state.minimalMode {
-            HistoryPanel(focus: $focus)
+            HistoryList(focus: $focus)
         } else {
             LayoutSplit(vertical: false, ratio: $state.settings.historyWidthRatio,
                         firstMinimum: 360, secondMinimum: 260, onEnd: state.saveLayout) {
-                HistoryPanel(focus: $focus)
+                HistoryList(focus: $focus).panelSurface(Theme.history)
             } second: {
                 RightColumn(focus: $focus)
             }
+            .padding(.horizontal, 8).padding(.top, 8)
+            .padding(.bottom, pane == .collapsed || !state.settings.calculatorEnabled ? 8 : 0)
         }
     }
 
     @ViewBuilder private var calculator: some View {
-        CalculatorPanel()
+        CalculatorPanel(pane: $pane).padding(.bottom, 8).padding(.top, pane == .editor ? 8 : 0)
     }
 }

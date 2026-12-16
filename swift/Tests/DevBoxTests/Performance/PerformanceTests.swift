@@ -71,6 +71,18 @@ final class PerformanceTests: XCTestCase {
         XCTAssertEqual(state.visibleItems.count, 2)
     }
 
+    func testUnpinRestoresChronologicalOrder() async throws {
+        let state = try makeState()
+        await state.record(item("older")).value
+        let older = try XCTUnwrap(state.items.first)
+        await state.record(item("newer")).value
+        state.setPinned(true, for: older)
+        XCTAssertEqual(state.items.first?.id, older.id)
+        state.setPinned(false, for: older)
+        XCTAssertEqual(state.items.map(\.content), ["newer", "older"])
+        XCTAssertFalse(try XCTUnwrap(state.database.loadItems().first { $0.id == older.id }).pinned)
+    }
+
     func testOrderedCaptureDedupAndTrim() async throws {
         let state = try makeState()
         state.settings.maxItems = 2

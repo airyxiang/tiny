@@ -2,11 +2,11 @@ import AppKit
 import SwiftUI
 
 enum CalcEditorStyle {
-    static let background = NSColor(srgbRed: 0x3a / 255, green: 0x3a / 255, blue: 0x3a / 255, alpha: 1)
-    static let gutter = NSColor(srgbRed: 0x31 / 255, green: 0x33 / 255, blue: 0x35 / 255, alpha: 1)
+    static let background = NSColor(Theme.editorBackground)
+    static let gutter = NSColor(Theme.panelOpaqueBackground)
     static let gutterText = NSColor(srgbRed: 0x78 / 255, green: 0x78 / 255, blue: 0x78 / 255, alpha: 1)
     static let selection = NSColor(srgbRed: 0x21 / 255, green: 0x42 / 255, blue: 0x83 / 255, alpha: 1)
-    static let font = NSFont(name: "Menlo", size: 12) ?? .monospacedSystemFont(ofSize: 12, weight: .regular)
+    static let font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
 }
 
 /// Line-number gutter (ports `ui/editor.py::LineNumberArea`): `#313335` fill, `#787878` centred numbers.
@@ -145,17 +145,17 @@ struct CalcCodeEditor: NSViewRepresentable {
         textView.isGrammarCheckingEnabled = false
         textView.smartInsertDeleteEnabled = false
         textView.font = CalcEditorStyle.font
-        textView.textColor = .white
+        textView.textColor = showsLineNumbers ? .white : NSColor(Theme.translatedText)
         textView.drawsBackground = true
-        textView.backgroundColor = CalcEditorStyle.background
+        textView.backgroundColor = showsLineNumbers ? CalcEditorStyle.background : NSColor(Theme.translation)
         textView.insertionPointColor = .white
         textView.selectedTextAttributes = [.backgroundColor: CalcEditorStyle.selection, .foregroundColor: NSColor.white]
-        textView.textContainerInset = .zero
+        textView.textContainerInset = showsLineNumbers ? .zero : NSSize(width: 3, height: 5)
         textView.textContainer?.lineFragmentPadding = 0
 
         scroll.appearance = NSAppearance(named: .darkAqua)
         scroll.drawsBackground = true
-        scroll.backgroundColor = CalcEditorStyle.background
+        scroll.backgroundColor = textView.backgroundColor
         scroll.borderType = .noBorder
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true

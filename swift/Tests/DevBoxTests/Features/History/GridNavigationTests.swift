@@ -4,6 +4,16 @@ import XCTest
 
 @MainActor
 final class GridNavigationTests: XCTestCase {
+    func testHistoryGridFitsThreeCardsAtDefaultSplit() {
+        let width = (WindowController.normalSize.width - 30) * AppSettings().historyWidthRatio - 16
+        let layout = HistoryList.layout(width: width, mode: .cards, minimal: false)
+        XCTAssertEqual(layout.columns, 3)
+        XCTAssertLessThanOrEqual(layout.itemWidth * 3 + layout.spacing * 2 + layout.padding, width)
+        XCTAssertEqual(HistoryList.layout(width: 360, mode: .cards, minimal: false).columns, 1)
+        XCTAssertEqual(HistoryList.layout(width: width, mode: .list, minimal: false).columns, 1)
+        XCTAssertEqual(HistoryList.layout(width: width, mode: .cards, minimal: true).columns, 1)
+    }
+
     private func makeState() async throws -> AppState {
         let dir = NSTemporaryDirectory() + "devbox-nav-\(UUID().uuidString)"
         setenv("CLIP_PANEL_DB_PATH", dir + "/devbox.db", 1)

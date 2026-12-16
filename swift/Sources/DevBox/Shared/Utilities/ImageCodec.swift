@@ -19,6 +19,21 @@ enum ImageCodec {
 
     /// Downscaled copy that fits `maxSide` points, for card/list thumbnails.
     static func thumbnail(from payload: String, maxSide: CGFloat) -> NSImage? {
+        thumbnailInfo(from: payload, maxSide: maxSide)?.image
+    }
+
+    final class Thumbnail {
+        let image: NSImage
+        let dimensions: String?
+
+        init(_ image: NSImage, width: Int? = nil, height: Int? = nil) {
+            self.image = image
+            if let width, let height { dimensions = "\(width) × \(height)" }
+            else { dimensions = nil }
+        }
+    }
+
+    static func thumbnailInfo(from payload: String, maxSide: CGFloat) -> Thumbnail? {
         if !payload.hasPrefix(rawPrefix), let data = Data(base64Encoded: payload),
            let source = CGImageSourceCreateWithData(data as CFData, nil) {
             let options: [CFString: Any] = [
@@ -29,8 +44,11 @@ enum ImageCodec {
             ]
             if let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
                 let scale = min(1, maxSide / CGFloat(max(thumbnail.width, thumbnail.height)))
-                return NSImage(cgImage: thumbnail, size: NSSize(width: CGFloat(thumbnail.width) * scale,
+                let preview = NSImage(cgImage: thumbnail, size: NSSize(width: CGFloat(thumbnail.width) * scale,
                                                                height: CGFloat(thumbnail.height) * scale))
+                let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+                return Thumbnail(preview, width: info?[kCGImagePropertyPixelWidth] as? Int,
+                                 height: info?[kCGImagePropertyPixelHeight] as? Int)
             }
         }
         guard let source = image(from: payload), source.size.width > 0, source.size.height > 0 else { return nil }
@@ -41,7 +59,8 @@ enum ImageCodec {
         NSGraphicsContext.current?.imageInterpolation = .high
         source.draw(in: NSRect(origin: .zero, size: target), from: .zero, operation: .copy, fraction: 1)
         result.unlockFocus()
-        return result
+        let rep = source.representations.first
+        return Thumbnail(result, width: rep?.pixelsWide, height: rep?.pixelsHigh)
     }
 
     private static func rawRGBAImage(from payload: String) -> NSImage? {

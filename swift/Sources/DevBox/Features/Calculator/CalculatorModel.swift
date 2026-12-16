@@ -6,7 +6,13 @@ enum ConversionSection: String, CaseIterable, Identifiable {
     case address = "地址转换"
     case codec = "字符转码"
     var id: String { rawValue }
-    var title: String { rawValue }
+    var title: String {
+        switch self {
+        case .numbers: UIStrings.text(rawValue, "Base conversion")
+        case .address: UIStrings.text(rawValue, "Address conversion")
+        case .codec: UIStrings.text(rawValue, "Character encoding")
+        }
+    }
 }
 
 struct ConversionRow: Identifiable {
@@ -248,6 +254,7 @@ final class CalculatorModel: ObservableObject {
         imageScale = max(Self.minScale, min(Self.maxScale, scale))
     }
 
+    func actualSize() { applyZoom(1) }
     func zoomIn() { applyZoom(imageScale * Self.zoomStep) }
     func zoomOut() { applyZoom(imageScale / Self.zoomStep) }
     func resetZoom() {

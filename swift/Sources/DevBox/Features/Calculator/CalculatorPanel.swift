@@ -4,21 +4,25 @@ import SwiftUI
 /// Calculator / editor panel (ports `ui/calculator.py::CalculatorWidget`).
 struct CalculatorPanel: View {
     @EnvironmentObject var state: AppState
+    @Binding var pane: ToolPaneMode
     @StateObject private var model = CalculatorModel()
     @State private var imageStore: DatabaseImageTextStore?
+
+    init(pane: Binding<ToolPaneMode> = .constant(.regular)) {
+        _pane = pane
+    }
 
     var body: some View {
         LayoutSplit(vertical: false, ratio: Binding(
             get: { 1 - state.settings.editorWidthRatio },
             set: { state.settings.editorWidthRatio = 1 - $0 }
-        ), firstMinimum: 520, secondMinimum: 360, onEnd: state.saveLayout) {
+        ), firstMinimum: 500, secondMinimum: 360, onEnd: state.saveLayout, hideFirst: pane == .editor) {
             CalcToolsColumn(model: model)
         } second: {
-            CalcEditorColumn(model: model)
+            CalcEditorColumn(model: model, pane: $pane).panelSurface()
         }
-        .padding(10)
+        .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .surface(radius: 14)
         .background(CalcWindowVisibilityObserver { model.windowVisibilityChanged($0) })
         .onAppear(perform: wire)
         .task(id: state.detailRevision) { await sync() }
@@ -61,7 +65,7 @@ private struct CalcConversionColumn: View {
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: true) {
-            VStack(spacing: 10) {
+            VStack(spacing: 5) {
                 ForEach(CalculatorModel.groups, id: \.section.id) { group in
                     CalcConversionSectionView(
                         section: group.section,
@@ -75,7 +79,7 @@ private struct CalcConversionColumn: View {
                     )
                 }
             }
-            .padding(.trailing, 8)
+            .padding(.trailing, 3)
             .frame(maxWidth: .infinity, alignment: .top)
         }
     }
@@ -89,32 +93,64 @@ private struct CalcToolsColumn: View {
         LayoutSplit(vertical: false, ratio: Binding(
             get: { 1 - state.settings.languageToolsWidthRatio },
             set: { state.settings.languageToolsWidthRatio = 1 - $0 }
-        ), firstMinimum: 170, secondMinimum: 336, onEnd: state.saveLayout) {
-            CalcConversionColumn(model: model)
+        ), firstMinimum: 196, secondMinimum: 254, onEnd: state.saveLayout) {
+            VStack(alignment: .leading, spacing: 5) {
+                SectionHeading(title: UIStrings.text("数值与转换", "Conversions"), icon: "number.square.fill", tint: Theme.accent)
+                    .frame(height: 26)
+                CalcConversionColumn(model: model)
+            }
+            .padding(8).panelSurface()
         } second: {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 6) {
                 CalcLanguageToolsPanel(model: model.languageTools, translator: model.translator)
-                Spacer(minLength: 0)
-                HStack(alignment: .top, spacing: 6) {
-                    CalcDateField(title: UIStrings.text("时间戳", "Timestamp"), placeholder: UIStrings.text("UNIX 时间戳", "UNIX Timestamp"), value: model.outputs.timestamp, minWidth: 145)
-                    CalcDateField(title: UIStrings.text("UTC 时间", "UTC Time"), placeholder: "YYYY-MM-DD hh:mm:ss", value: model.outputs.utc, minWidth: 185)
+                Divider()
+                SectionHeading(title: UIStrings.text("时间戳", "Timestamp"), icon: "clock.fill", tint: .teal)
+                VStack(spacing: 3) {
+                    CalcConversionField(label: "Unix", value: model.outputs.timestamp, alwaysShowCopy: true) {
+                        model.copyConversion(label: "Unix", value: model.outputs.timestamp)
+                    }
+                    CalcConversionField(label: "UTC", value: model.outputs.utc, alwaysShowCopy: true) {
+                        model.copyConversion(label: "UTC", value: model.outputs.utc)
+                    }
                 }
             }
+            .padding(8)
             .frame(maxWidth: .infinity, alignment: .top)
+            .panelSurface()
         }
     }
 }
 
 private struct CalcEditorColumn: View {
     @ObservedObject var model: CalculatorModel
+    @Binding var pane: ToolPaneMode
     @State private var showImagePreview = false
 
     var body: some View {
         VStack(spacing: 5) {
-            editorArea
+            HStack(spacing: 6) {
+                SectionHeading(title: model.mode == .image ? UIStrings.text("图片查看器", "Image") : UIStrings.text("文本编辑器", "Editor"),
+                               icon: model.mode == .image ? "photo" : "square.and.pencil", tint: Theme.warning)
+                if model.mode == .image {
+                    Text("\(Int(model.imagePixelSize.width)) × \(Int(model.imagePixelSize.height))")
+                        .font(Theme.mono).foregroundStyle(Theme.textSecondary)
+                }
+                Spacer(minLength: 0)
+                Button { model.toggleLock() } label: {
+                    Label(model.lockTitle, systemImage: model.isLocked ? "lock.fill" : "lock.open")
+                }
+                .buttonStyle(CalcToolbarButtonStyle(checked: model.isLocked, tint: .orange))
+                .help(model.lockTooltip)
+                PanelAction(icon: pane == .editor ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                            title: pane == .editor ? UIStrings.text("恢复布局", "Restore layout") : UIStrings.text("放大编辑器", "Expand editor")) {
+                    pane = pane == .editor ? .regular : .editor
+                }
+            }
+            editorArea.clipShape(RoundedRectangle(cornerRadius: Theme.radiusSM))
+            Divider()
             toolbar
         }
-        .padding(12)
+        .padding(8)
     }
 
     private var editorArea: some View {
@@ -156,50 +192,58 @@ private struct CalcEditorColumn: View {
         }
     }
 
-    private var toolbar: some View {
+    @ViewBuilder private var toolbar: some View {
+        if model.mode == .image {
+            HStack(spacing: 5) {
+                PanelAction(icon: "minus", title: UIStrings.text("缩小", "Zoom out")) { model.zoomOut() }
+                Button(UIStrings.text("适应窗口", "Fit")) { model.resetZoom() }
+                    .buttonStyle(CalcToolbarButtonStyle()).help(model.zoomResetTooltip)
+                Button("100%") { model.actualSize() }
+                    .buttonStyle(CalcToolbarButtonStyle(checked: model.imageScale == 1))
+                PanelAction(icon: "plus", title: UIStrings.text("放大", "Zoom in")) { model.zoomIn() }
+                Spacer(minLength: 0)
+                PanelAction(icon: "doc.on.doc", title: UIStrings.text("复制图片", "Copy image"), confirmsCopy: true) { model.copyText() }
+            }
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    formatting.fixedSize()
+                    Spacer(minLength: 6)
+                    outputActions.fixedSize()
+                }
+                VStack(spacing: 4) {
+                    HStack { formatting; Spacer(minLength: 0) }
+                    HStack { Spacer(); outputActions }
+                }
+            }
+        }
+    }
+
+    private var formatting: some View {
         HStack(spacing: 4) {
-            Spacer(minLength: 0)
-            Button(model.lockTitle) { model.toggleLock() }
-                .buttonStyle(CalcToolbarButtonStyle(checked: model.isLocked, tint: .orange, minWidth: 60))
-                .help(model.lockTooltip)
+            PanelAction(icon: "arrow.turn.down.left", title: UIStrings.text("自动换行", "Word wrap"), active: !model.noWrap) {
+                model.noWrap.toggle()
+            }
+            Divider().frame(height: 15)
+            Button(UIStrings.text("JSON 美化", "Format JSON")) { model.prettyJSON() }
+            Button(UIStrings.text("JSON 压缩", "Minify JSON")) { model.minifyJSON() }
+            Button(UIStrings.text("去空白", "Trim")) { model.trim() }
+        }
+        .buttonStyle(CalcToolbarButtonStyle())
+        .disabled(!model.canEditText)
+    }
+
+    private var outputActions: some View {
+        HStack(spacing: 5) {
             Button(UIStrings.text("打开方式", "Open in")) { model.openInExternalEditor() }
-                .buttonStyle(CalcToolbarButtonStyle(minWidth: 72))
+                .buttonStyle(CalcToolbarButtonStyle())
                 .disabled(!model.canOpenExternal)
                 .help(UIStrings.text("在 SubEthaEdit 中打开当前文本", "Open current text in SubEthaEdit"))
-
-            Button { model.noWrap.toggle() } label: { Image(systemName: "text.justify").font(.system(size: 13)) }
-                .buttonStyle(CalcToolbarButtonStyle(checked: model.noWrap, width: 26))
-                .disabled(!model.canEditText)
-            Button("{}") { model.prettyJSON() }
-                .buttonStyle(CalcToolbarButtonStyle(width: 26))
-                .disabled(!model.canEditText)
-                .help("JSON 美化（容错）")
-            Button("}{") { model.minifyJSON() }
-                .buttonStyle(CalcToolbarButtonStyle(width: 26))
-                .disabled(!model.canEditText)
-                .help("JSON 压缩（最小化）")
-            Button("¶") { model.trim() }
-                .buttonStyle(CalcToolbarButtonStyle(width: 26))
-                .disabled(!model.canEditText)
-                .help("去除多余空白")
-            if model.mode == .image {
-                Button("－") { model.zoomOut() }
-                    .buttonStyle(CalcToolbarButtonStyle(width: 26))
-                    .help(UIStrings.text("缩小", "Zoom out"))
-                Button("⊡") { model.resetZoom() }
-                    .buttonStyle(CalcToolbarButtonStyle(width: 26))
-                    .help(model.zoomResetTooltip)
-                Button("＋") { model.zoomIn() }
-                    .buttonStyle(CalcToolbarButtonStyle(width: 26))
-                    .help(UIStrings.text("放大", "Zoom in"))
-            }
-            Button { model.copyText() } label: { Image(systemName: "doc.on.doc").font(.system(size: 13)) }
-                .buttonStyle(CalcToolbarButtonStyle(width: 26))
-            Button { model.clearText() } label: { Image(systemName: "trash").font(.system(size: 13)) }
-                .buttonStyle(CalcToolbarButtonStyle(width: 26))
-                .disabled(!model.canEditText)
+            PanelAction(icon: "doc.on.doc", title: UIStrings.text("复制", "Copy"), confirmsCopy: true) { model.copyText() }
+                .disabled(model.text.isEmpty)
+            PanelAction(icon: "trash", title: UIStrings.text("清空编辑区", "Clear editor")) { model.clearText() }
+                .disabled(!model.canEditText || model.text.isEmpty)
         }
-        .frame(height: 28)
     }
 }
 
