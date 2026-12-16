@@ -25,6 +25,31 @@ final class GridNavigationTests: XCTestCase {
         return state
     }
 
+    func testMinimalModeSelectionSearchAndReturn() async throws {
+        let state = try await makeState()
+        let original = state.viewMode
+        let items = state.visibleItems
+        XCTAssertEqual(WindowController.minimalSize, NSSize(width: 420, height: 360))
+        state.toggleMinimal()
+        XCTAssertEqual(state.viewMode, .list)
+        XCTAssertEqual(state.selectedItemID, items.first?.id)
+        state.moveMinimalSelection(by: 1)
+        XCTAssertEqual(state.selectedItemID, items[1].id)
+        state.moveMinimalSelection(by: -1)
+        XCTAssertEqual(state.selectedItemID, items.first?.id)
+        state.search = items[4].content
+        state.moveMinimalSelection(by: 1)
+        XCTAssertEqual(state.selectedItemID, items[4].id)
+        state.search = "no-matches"
+        state.moveMinimalSelection(by: 1)
+        XCTAssertNil(state.selectedItemID)
+        state.search = ""
+        XCTAssertEqual(state.selectedItemID, items.first?.id)
+        state.toggleMinimal()
+        XCTAssertFalse(state.minimalMode)
+        XCTAssertEqual(state.viewMode, original)
+    }
+
     func testVerticalMoveJumpsOneRowAndKeepsColumn() async throws {
         let state = try await makeState()
         let list = state.visibleItems

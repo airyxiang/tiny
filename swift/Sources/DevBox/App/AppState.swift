@@ -133,7 +133,10 @@ enum FocusZone: Hashable {
         searchTask?.cancel()
         searchTask = nil
         let query = trimmedQuery
-        if appliedQuery != query { appliedQuery = query }
+        if appliedQuery != query {
+            appliedQuery = query
+            if minimalMode { selectedItemID = visibleItems.first?.id }
+        }
     }
 
     var visibleItems: [ClipboardItem] {
@@ -506,14 +509,16 @@ enum FocusZone: Hashable {
             savedViewMode = viewMode
             minimalMode = true
             viewMode = .list
-            search = ""
         }
         search = ""
         selectedItemID = nil
         WindowController.shared.applyMode(minimal: minimalMode)
         focusZone = .search
         if minimalMode { selectedItemID = visibleItems.first?.id }
-        NotificationCenter.default.post(name: .devBoxSearchSelectAll, object: nil)
+        // Wait for the new mode's search field to replace the previous one.
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: .devBoxSearchSelectAll, object: nil)
+        }
     }
 
     func toggleViewMode() {
@@ -580,32 +585,46 @@ enum FocusZone: Hashable {
         focusZone = .list
     }
 
+    func moveMinimalSelection(by offset: Int) {
+        applySearch()
+        moveSelection(by: offset)
+    }
+
+    func copyMinimalSelection() {
+        applySearch()
+        if let item = selectedItem ?? visibleItems.first { copy(item) }
+    }
+
     /// Search field key handling. Returns true when the key was consumed.
     func handleSearchKey(_ press: KeyPress) -> KeyPress.Result {
+        if minimalMode {
+            switch press.key {
+            case .downArrow: moveMinimalSelection(by: 1)
+            case .upArrow: moveMinimalSelection(by: -1)
+            case .return: copyMinimalSelection()
+            case .escape: WindowController.shared.hide()
+            default: return .ignored
+            }
+            return .handled
+        }
         if press.key == .upArrow || press.key == .return { applySearch() }
         switch press.key {
         case .downArrow:
             focusFirstCandidate()
             return .handled
         case .upArrow:
-            guard !minimalMode, !visibleFavorites.isEmpty else { return .handled }
+            guard !visibleFavorites.isEmpty else { return .handled }
             focusZone = .favorites
             selectFavorite(visibleFavorites[0])
             return .handled
         case .escape:
-            if !minimalMode, !search.isEmpty { search = ""; return .handled }
+            if !search.isEmpty { search = ""; return .handled }
             WindowController.shared.hide()
-            return .handled
-        case .return:
-            guard minimalMode else { return .ignored }
-            if let item = selectedItem ?? visibleItems.first { copyAndTouchQuick(item) }
             return .handled
         default:
             return .ignored
         }
     }
-
-    private func copyAndTouchQuick(_ item: ClipboardItem) { copy(item) }
 
     func handleListKey(_ press: KeyPress, columns: Int = 1) -> KeyPress.Result {
         switch press.key {
@@ -615,6 +634,7 @@ enum FocusZone: Hashable {
         case .downArrow: moveSelection(rows: 1, columns: columns); return .handled
         case .escape: WindowController.shared.hide(); return .handled
         case .return:
+            if minimalMode { copyMinimalSelection(); return .handled }
             guard let item = selectedItem else { return .handled }
             if press.modifiers.contains(.shift) {
                 if !minimalMode, settings.shiftEnterPlain, item.isTextual { copyPlain(item) } else { copyAndTouch(item) }

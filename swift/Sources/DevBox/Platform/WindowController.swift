@@ -15,6 +15,7 @@ final class DevBoxPanel: NSPanel {
     static let shared = WindowController()
 
     static let normalSize = NSSize(width: 1200, height: 820)
+    static let minimalSize = NSSize(width: 420, height: 360)
     private static let slideDuration = 0.22
 
     private var panel: DevBoxPanel?
@@ -27,7 +28,7 @@ final class DevBoxPanel: NSPanel {
     private var quitPressCount = 0
     private var isHiding = false
     private var presentationRevision = 0
-    private var normalWidthBeforeMinimal: CGFloat?
+    private var lastMinimalFrame: NSRect?
 
     var isVisible: Bool { panel?.isVisible == true && !isHiding }
 
@@ -45,7 +46,7 @@ final class DevBoxPanel: NSPanel {
         panel.hasShadow = false
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.isMovable = false
+        panel.isMovable = state.minimalMode
         panel.isReleasedWhenClosed = false
         panel.animationBehavior = .none
         let container = NSView(frame: NSRect(origin: .zero, size: Self.normalSize))
@@ -72,10 +73,25 @@ final class DevBoxPanel: NSPanel {
         return NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main ?? NSScreen.screens.first
     }
 
-    private func targetFrame(width: CGFloat, height: CGFloat, on screen: NSScreen?) -> NSRect {
-        let frame = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        let w = min(width, frame.width)
-        let h = min(height, frame.height)
+    private func targetFrame(minimal: Bool, on screen: NSScreen?) -> NSRect {
+        let fallback = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        return Self.panelFrame(minimal: minimal, previous: lastMinimalFrame, fallback: fallback,
+                               screens: NSScreen.screens.map(\.visibleFrame))
+    }
+
+    static func panelFrame(minimal: Bool, previous: NSRect?, fallback: NSRect, screens: [NSRect]) -> NSRect {
+        if minimal, let previous,
+           let screen = screens.first(where: { $0.contains(NSPoint(x: previous.midX, y: previous.midY)) }) {
+            let width = min(minimalSize.width, screen.width)
+            let height = min(minimalSize.height, screen.height)
+            return NSRect(x: min(max(previous.minX, screen.minX), screen.maxX - width),
+                          y: min(max(previous.minY, screen.minY), screen.maxY - height),
+                          width: width, height: height)
+        }
+        let frame = fallback
+        let size = minimal ? Self.minimalSize : Self.normalSize
+        let w = min(size.width, frame.width)
+        let h = min(size.height, frame.height)
         return NSRect(x: frame.minX + ((frame.width - w) / 2).rounded(.down), y: frame.maxY - h, width: w, height: h)
     }
 
@@ -112,9 +128,7 @@ final class DevBoxPanel: NSPanel {
         let current = NSWorkspace.shared.frontmostApplication
         if current?.bundleIdentifier != Bundle.main.bundleIdentifier { previousApp = current }
 
-        let width = state.minimalMode ? max(420, Self.normalSize.width / 2) : Self.normalSize.width
-        let screen = targetScreen()
-        let target = targetFrame(width: width, height: Self.normalSize.height, on: screen)
+        let target = targetFrame(minimal: state.minimalMode, on: targetScreen())
         panel.setFrame(target, display: false)
         drawerContainer?.layoutSubtreeIfNeeded()
         setDrawerOffset(target.height, animated: false)
@@ -129,6 +143,7 @@ final class DevBoxPanel: NSPanel {
 
     func hide() {
         guard let panel, panel.isVisible, !isHiding else { return }
+        if state?.minimalMode == true { lastMinimalFrame = panel.frame }
         presentationRevision += 1
         let revision = presentationRevision
         isHiding = true
@@ -143,6 +158,7 @@ final class DevBoxPanel: NSPanel {
 
     func hideImmediately() {
         guard let panel else { return }
+        if state?.minimalMode == true { lastMinimalFrame = panel.frame }
         presentationRevision += 1
         isHiding = false
         panel.orderOut(nil)
@@ -185,11 +201,9 @@ final class DevBoxPanel: NSPanel {
 
     func applyMode(minimal: Bool) {
         guard let panel else { return }
-        let width = minimal ? max(420, panel.frame.width / 2) : Self.normalSize.width
-        var frame = panel.frame
-        let midX = frame.midX
-        frame.size.width = min(width, targetScreen()?.frame.width ?? width)
-        frame.origin.x = (midX - frame.width / 2).rounded(.down)
+        if !minimal { lastMinimalFrame = panel.frame }
+        panel.isMovable = minimal
+        let frame = targetFrame(minimal: minimal, on: panel.screen ?? targetScreen())
         panel.setFrame(frame, display: true, animate: false)
     }
 
@@ -214,12 +228,25 @@ final class DevBoxPanel: NSPanel {
     private func installKeyMonitor() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
             guard let self, event.window === self.panel else { return event }
-            if event.type == .keyDown, event.keyCode == 125,
+            if event.type == .keyDown,
                event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
                self.state?.focusZone == .search,
                let editor = self.panel?.firstResponder as? NSTextView, editor.isFieldEditor {
-                self.state?.focusFirstCandidate()
-                return nil
+                if self.state?.minimalMode == true {
+                    guard !editor.hasMarkedText() else { return event }
+                    switch event.keyCode {
+                    case 125: self.state?.moveMinimalSelection(by: 1)
+                    case 126: self.state?.moveMinimalSelection(by: -1)
+                    case 36, 76: self.state?.copyMinimalSelection()
+                    case 53: self.hide()
+                    default: return event
+                    }
+                    return nil
+                }
+                if event.keyCode == 125 {
+                    self.state?.focusFirstCandidate()
+                    return nil
+                }
             }
             let type = event.type
             let modifiers = event.modifierFlags

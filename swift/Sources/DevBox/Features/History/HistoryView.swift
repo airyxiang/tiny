@@ -87,9 +87,9 @@ private struct ItemIcon: View {
         }
         .frame(width: item.contentType == .image ? nil : size, height: size)
         .frame(maxWidth: item.contentType == .image ? .infinity : size)
-        .background(item.contentType == .image ? Color.black.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 5))
+        .background(item.contentType == .image && !state.minimalMode ? Color.black.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 5))
         .overlay(alignment: .bottomTrailing) {
-            if let dimensions = image?.dimensions {
+            if !state.minimalMode, let dimensions = image?.dimensions {
                 Text(dimensions).font(.system(size: 10).monospacedDigit())
                     .padding(3).background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 4))
             }
@@ -134,10 +134,33 @@ struct HistoryCard: View {
     @State private var hovering = false
 
     var body: some View {
+        if state.minimalMode {
+            HStack(spacing: 8) {
+                if ItemIcon.hasIcon(item) {
+                    ItemIcon(item: item, size: item.contentType == .image ? 40 : 24)
+                }
+                if item.contentType != .image {
+                    Text(item.preview(.list))
+                        .font(.system(size: 14))
+                        .foregroundStyle(Theme.textPrimary)
+                        .lineLimit(2)
+                }
+            }
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(selected ? Theme.accent.opacity(0.20) : .clear, in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
+            .onTapGesture(perform: activate)
+        } else {
+            regularCard
+        }
+    }
+
+    private var regularCard: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
         let palette = Theme.palette(item.contentType)
-        let actions = (selected || hovering) && !state.minimalMode
-        VStack(alignment: .leading, spacing: 3) {
+        let actions = selected || hovering
+        return VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .top, spacing: 8) {
                 if ItemIcon.hasIcon(item) {
                     ItemIcon(item: item, size: item.contentType == .image ? 56 : 36)
@@ -177,7 +200,7 @@ struct HistoryCard: View {
         .overlay(shape.strokeBorder(selected ? Theme.accent : Theme.border, lineWidth: selected ? 2 : 1))
         .contentShape(shape)
         .onTapGesture(perform: activate)
-        .simultaneousGesture(TapGesture(count: 2).onEnded { if !state.minimalMode { state.copyAndTouch(item) } })
+        .simultaneousGesture(TapGesture(count: 2).onEnded { state.copyAndTouch(item) })
         .overlay(alignment: .bottomTrailing) {
             if actions {
                 HStack(spacing: 0) {
@@ -214,7 +237,9 @@ struct HistoryList: View {
     @State private var navigationColumns = 1
 
     @State private var favoriteItem: ClipboardItem?
-    private var itemHeight: CGFloat { state.viewMode == .cards && !state.minimalMode ? 97 : 96 }
+    private var itemHeight: CGFloat {
+        state.minimalMode ? 48 : (state.viewMode == .cards ? 97 : 96)
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -261,6 +286,8 @@ struct HistoryList: View {
             .onChange(of: layout.columns, initial: true) { _, columns in navigationColumns = columns }
         }
         .padding(5)
+        .contentShape(Rectangle())
+        .contextMenu { regularModeButton }
         .sheet(item: $favoriteItem) { item in
             AddFavoriteDialog(itemID: item.id).environmentObject(state)
         }
@@ -276,7 +303,7 @@ struct HistoryList: View {
         let spacing: CGFloat
         let padding: CGFloat
         let candidates: [Int]
-        if minimal { spacing = 4; padding = 12; candidates = [1] }
+        if minimal { spacing = 1; padding = 8; candidates = [1] }
         else if mode == .list { spacing = 6; padding = 14; candidates = [1] }
         else { spacing = 8; padding = 8; candidates = [4, 3, 2, 1] }
         let available = max(1, width - padding)
@@ -290,7 +317,7 @@ struct HistoryList: View {
     }
 
     private func activate(_ item: ClipboardItem) {
-        state.focusZone = .list
+        state.focusZone = state.minimalMode ? .search : .list
         state.select(item)
         if state.minimalMode { state.copy(item) }
     }
@@ -304,7 +331,17 @@ struct HistoryList: View {
         return true
     }
 
+    @ViewBuilder private var regularModeButton: some View {
+        if state.minimalMode {
+            Button(UIStrings.text("返回常规模式", "Return to Regular Mode")) { state.toggleMinimal() }
+        }
+    }
+
     @ViewBuilder private func menu(for item: ClipboardItem) -> some View {
+        if state.minimalMode {
+            regularModeButton
+            Divider()
+        }
         Button(UIStrings.text("以纯文本复制", "Copy as plain text")) { state.copyPlain(item) }.disabled(!item.isTextual)
         Button(UIStrings.text("以纯文本粘贴", "Paste as plain text")) { state.pastePlain(item) }.disabled(!item.isTextual)
         if item.isTextual {
