@@ -7,6 +7,7 @@ struct SettingsDialog: View {
     @State private var keywordsText = ""
     @State private var showKeywords = false
     @State private var errorMessage: String?
+    @State private var showKeyBackup = false
     @State private var loaded = false
 
     private var keywordCount: Int { SettingsDraft.keywords(fromText: keywordsText).count }
@@ -14,6 +15,10 @@ struct SettingsDialog: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Grid(alignment: .topLeading, horizontalSpacing: 10, verticalSpacing: 10) {
+                row(UIStrings.text("关于", "About")) {
+                    Text(BuildInfo.current.label).font(.caption).foregroundStyle(Theme.textPrimary)
+                        .textSelection(.enabled).help(Bundle.main.bundleURL.path)
+                }
                 row("唤起快捷键:") {
                     TextField("例如：ctrl+alt+cmd+i", text: $draft.hotkey).textFieldStyle(PanelFieldStyle())
                 }
@@ -59,6 +64,10 @@ struct SettingsDialog: View {
                     }
                     .labelsHidden().pickerStyle(.menu).frame(maxWidth: 140, alignment: .leading)
                 }
+                row(UIStrings.text("安全", "Security")) {
+                    Button(UIStrings.text("数据库密钥与备份…", "Database key and backup…")) { showKeyBackup = true }
+                        .buttonStyle(PanelButtonStyle()).padding(.horizontal, 12).padding(.vertical, 4)
+                }
                 row("辅助操作:") { check("按 Shift+Enter 以纯文本（无格式）复制", $draft.shiftEnterPlain) }
                 row("启用模块:") { check("计算器 / 转换工具", $draft.calculatorEnabled) }
                 row("") { check("MFA 验证码", $draft.mfaEnabled) }
@@ -85,6 +94,12 @@ struct SettingsDialog: View {
                     }
                     .labelsHidden().pickerStyle(.menu).frame(maxWidth: 140, alignment: .leading)
                 }
+                row(UIStrings.text("外观模式", "Appearance")) {
+                    Picker(UIStrings.text("外观模式", "Appearance"), selection: $draft.appearance) {
+                        ForEach(AppAppearance.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .labelsHidden().pickerStyle(.segmented)
+                }
             }
             HStack {
                 Spacer()
@@ -92,15 +107,15 @@ struct SettingsDialog: View {
                     .buttonStyle(PanelButtonStyle()).padding(.horizontal, 16).padding(.vertical, 6)
                     .keyboardShortcut(.cancelAction)
                 Button(UIStrings.text("确定", "Save")) { save() }
-                    .buttonStyle(PanelButtonStyle(fill: Theme.accent)).padding(.horizontal, 16).padding(.vertical, 6)
+                    .buttonStyle(PanelButtonStyle(prominent: true)).padding(.horizontal, 16).padding(.vertical, 6)
                     .keyboardShortcut(.defaultAction)
             }
         }
         .padding(20)
         .frame(minWidth: 380)
         .background(SideStyle.dialogBackground)
-        .preferredColorScheme(.dark)
         .onAppear(perform: load)
+        .sheet(isPresented: $showKeyBackup) { KeyBackupDialog().environmentObject(state) }
         .alert("错误", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button(UIStrings.text("好", "OK")) {}
         } message: { Text(errorMessage ?? "") }
@@ -108,13 +123,13 @@ struct SettingsDialog: View {
 
     private func row<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
         GridRow(alignment: .firstTextBaseline) {
-            Text(label).foregroundStyle(.white).gridColumnAlignment(.trailing)
+            Text(label).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
             content().frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private func check(_ title: String, _ binding: Binding<Bool>) -> some View {
-        Toggle(isOn: binding) { Text(title).foregroundStyle(.white) }.toggleStyle(.checkbox)
+        Toggle(isOn: binding) { Text(title).foregroundStyle(Theme.ink) }.toggleStyle(.checkbox)
     }
 
     private func load() {

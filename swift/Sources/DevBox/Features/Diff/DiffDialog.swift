@@ -8,13 +8,12 @@ private enum DiffPalette {
         case .replace: NSColor(srgbRed: 220 / 255, green: 180 / 255, blue: 60 / 255, alpha: 70 / 255)
         case .delete: NSColor(srgbRed: 220 / 255, green: 80 / 255, blue: 80 / 255, alpha: 70 / 255)
         case .insert: NSColor(srgbRed: 48 / 255, green: 160 / 255, blue: 90 / 255, alpha: 70 / 255)
-        case .pad: NSColor(white: 0, alpha: 18 / 255)
+        case .pad: NSColor(Theme.surface)
         }
     }
     static let intra = NSColor(srgbRed: 220 / 255, green: 40 / 255, blue: 40 / 255, alpha: 150 / 255)
-    static let editorBackground = NSColor(srgbRed: 0xfa / 255, green: 0xfa / 255, blue: 0xfa / 255, alpha: 1)
-    static let editorText = NSColor(srgbRed: 0x1f / 255, green: 0x1f / 255, blue: 0x1f / 255, alpha: 1)
-    static let editorBorder = NSColor(srgbRed: 0xe0 / 255, green: 0xe0 / 255, blue: 0xe0 / 255, alpha: 1)
+    static let editorBackground = NSColor(Theme.editorBackground)
+    static let editorText = NSColor(Theme.textPrimary)
 }
 
 struct DiffDialog: View {
@@ -40,8 +39,7 @@ struct DiffDialog: View {
         }
         .padding(16)
         .frame(minWidth: 700, idealWidth: 900, minHeight: 440, idealHeight: 560)
-        .background(Color(white: 0.30))
-        .preferredColorScheme(.dark)
+        .background(Theme.dialog)
     }
 
     private func header(_ title: String, side: String) -> some View {
@@ -49,7 +47,7 @@ struct DiffDialog: View {
             Text(side).font(.system(size: 12)).foregroundStyle(.white)
                 .padding(.horizontal, 6).padding(.vertical, 1)
                 .background(Theme.accent, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+            Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
             Spacer(minLength: 0)
         }.frame(maxWidth: .infinity)
     }
@@ -93,8 +91,6 @@ final class DiffPaneView: NSView {
             scroll.layer?.cornerRadius = 6
             scroll.layer?.masksToBounds = true
             scroll.layer?.borderWidth = 1
-            scroll.layer?.borderColor = DiffPalette.editorBorder.cgColor
-            scroll.appearance = NSAppearance(named: .aqua)
             scroll.documentView = DiffColumnView(lines: lines)
             scroll.contentView.postsBoundsChangedNotifications = true
             addSubview(scroll)
@@ -107,12 +103,18 @@ final class DiffPaneView: NSView {
     required init?(coder: NSCoder) { fatalError() }
     deinit { NotificationCenter.default.removeObserver(self) }
 
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsLayout = true
+    }
+
     override func layout() {
         super.layout()
         let half = (bounds.width - Self.gap) / 2
         leftScroll.frame = NSRect(x: 0, y: 0, width: half, height: bounds.height)
         rightScroll.frame = NSRect(x: half + Self.gap, y: 0, width: half, height: bounds.height)
         for scroll in [leftScroll, rightScroll] {
+            scroll.layer?.borderColor = NSColor(Theme.divider).cgColor
             (scroll.documentView as? DiffColumnView)?.setMinimumWidth(scroll.contentSize.width)
         }
     }

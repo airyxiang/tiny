@@ -32,6 +32,7 @@ extension AppState {
         if draft.mfaEnabled != old.mfaEnabled { put("feature_mfa", flag(draft.mfaEnabled)) }
         if draft.favoritesEnabled != old.favoritesEnabled { put("feature_favorites", flag(draft.favoritesEnabled)) }
         if draft.windowOpacity != old.windowOpacity { put(keys.windowOpacity, String(draft.windowOpacity)) }
+        if draft.appearance != old.appearance { put(keys.appearance, draft.appearance.rawValue) }
         if draft.language != old.language { put(keys.language, draft.language.rawValue) }
         if draft.historyWidthRatio != old.historyWidthRatio { put(keys.historyWidthRatio, String(draft.historyWidthRatio)) }
         if draft.calculatorHeightRatio != old.calculatorHeightRatio { put(keys.calculatorHeightRatio, String(draft.calculatorHeightRatio)) }

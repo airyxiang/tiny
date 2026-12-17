@@ -7,15 +7,17 @@ let package = Package(
     products: [
         .executable(name: "Tiny", targets: ["DevBox"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/sqlcipher/SQLCipher.swift.git", exact: "4.22.0"),
+    ],
     targets: [
-        .systemLibrary(
-            name: "CSQLite"
-        ),
         .executableTarget(
             name: "DevBox",
-            dependencies: ["CSQLite"],
-            swiftSettings: [.swiftLanguageMode(.v5)],
+            dependencies: [.product(name: "SQLCipher", package: "SQLCipher.swift")],
+            swiftSettings: [.swiftLanguageMode(.v5), .unsafeFlags(["-Xcc", "-DSQLITE_HAS_CODEC=1"])],
             linkerSettings: [
+                .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks",
+                              "-Xlinker", "-rpath", "-Xlinker", "@loader_path"]),
                 .linkedFramework("AppKit"),
                 .linkedFramework("Carbon"),
                 .linkedFramework("Security"),
@@ -25,8 +27,8 @@ let package = Package(
         ),
         .testTarget(
             name: "DevBoxTests",
-            dependencies: ["DevBox"],
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            dependencies: ["DevBox", .product(name: "SQLCipher", package: "SQLCipher.swift")],
+            swiftSettings: [.swiftLanguageMode(.v5), .unsafeFlags(["-Xcc", "-DSQLITE_HAS_CODEC=1"])]
         ),
     ]
 )

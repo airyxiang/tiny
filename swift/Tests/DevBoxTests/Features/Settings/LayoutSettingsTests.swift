@@ -4,10 +4,8 @@ import XCTest
 @MainActor
 final class LayoutSettingsTests: XCTestCase {
     func testLayoutPersistsAndRestoresThroughSettings() throws {
-        let database = try Database(path: URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent("layout-\(UUID().uuidString)/test.db"))
-        let state = AppState(database: database)
-        state.monitor.stop()
+        let database = try isolatedDatabase()
+        let state = isolatedState(database: database)
         state.settings.historyWidthRatio = 0.62
         state.settings.calculatorHeightRatio = 0.48
         state.settings.editorWidthRatio = 0.42

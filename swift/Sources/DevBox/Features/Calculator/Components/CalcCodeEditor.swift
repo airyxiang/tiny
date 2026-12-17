@@ -4,8 +4,8 @@ import SwiftUI
 enum CalcEditorStyle {
     static let background = NSColor(Theme.editorBackground)
     static let gutter = NSColor(Theme.panelOpaqueBackground)
-    static let gutterText = NSColor(srgbRed: 0x78 / 255, green: 0x78 / 255, blue: 0x78 / 255, alpha: 1)
-    static let selection = NSColor(srgbRed: 0x21 / 255, green: 0x42 / 255, blue: 0x83 / 255, alpha: 1)
+    static let gutterText = Theme.lineNumber
+    static let selection = Theme.editorSelection
     static let font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
 }
 
@@ -145,22 +145,20 @@ struct CalcCodeEditor: NSViewRepresentable {
         textView.isGrammarCheckingEnabled = false
         textView.smartInsertDeleteEnabled = false
         textView.font = CalcEditorStyle.font
-        textView.textColor = showsLineNumbers ? .white : NSColor(Theme.translatedText)
+        textView.textColor = showsLineNumbers ? NSColor(Theme.ink) : NSColor(Theme.translatedText)
         textView.drawsBackground = true
         textView.backgroundColor = showsLineNumbers ? CalcEditorStyle.background : NSColor(Theme.translation)
-        textView.insertionPointColor = .white
-        textView.selectedTextAttributes = [.backgroundColor: CalcEditorStyle.selection, .foregroundColor: NSColor.white]
+        textView.insertionPointColor = NSColor(Theme.ink)
+        textView.selectedTextAttributes = [.backgroundColor: CalcEditorStyle.selection, .foregroundColor: NSColor(Theme.ink)]
         textView.textContainerInset = showsLineNumbers ? .zero : NSSize(width: 3, height: 5)
         textView.textContainer?.lineFragmentPadding = 0
 
-        scroll.appearance = NSAppearance(named: .darkAqua)
         scroll.drawsBackground = true
         scroll.backgroundColor = textView.backgroundColor
         scroll.borderType = .noBorder
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.scrollerStyle = .overlay
-        scroll.scrollerKnobStyle = .light
 
         if showsLineNumbers {
             scroll.verticalRulerView = CalcLineNumberRuler(scrollView: scroll, textView: textView)

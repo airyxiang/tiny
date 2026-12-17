@@ -21,20 +21,20 @@ private struct CalcToolbarButtonBody: View {
     @State private var hovering = false
 
     private var fill: Color {
-        if !isEnabled { return Color.white.opacity(0.03) }
+        if !isEnabled { return Theme.ink.opacity(0.03) }
         if style.checked {
-            return style.tint == .blue ? Color(red: 10 / 255, green: 132 / 255, blue: 1).opacity(0.24)
-                : Color(red: 1, green: 159 / 255, blue: 10 / 255).opacity(0.22)
+            return style.tint == .blue ? Theme.toggleBlue.opacity(0.24)
+                : Theme.toggleOrange.opacity(0.22)
         }
-        if configuration.isPressed { return Color.white.opacity(0.18) }
+        if configuration.isPressed { return Theme.ink.opacity(0.18) }
         return hovering ? Theme.surfaceHover : Theme.surface
     }
 
     private var stroke: Color {
-        if !isEnabled { return Color.white.opacity(0.08) }
+        if !isEnabled { return Theme.ink.opacity(0.08) }
         if style.checked {
-            return style.tint == .blue ? Color(red: 10 / 255, green: 132 / 255, blue: 1).opacity(0.72)
-                : Color(red: 1, green: 159 / 255, blue: 10 / 255).opacity(0.70)
+            return style.tint == .blue ? Theme.toggleBlue.opacity(0.72)
+                : Theme.toggleOrange.opacity(0.70)
         }
         return Theme.border
     }
@@ -42,7 +42,7 @@ private struct CalcToolbarButtonBody: View {
     private var foreground: Color {
         if !isEnabled { return Theme.textMuted }
         if style.checked {
-            return style.tint == .orange ? Color(red: 1, green: 214 / 255, blue: 153 / 255).opacity(0.98) : Theme.textPrimary
+            return style.tint == .orange ? Theme.lockedText.opacity(0.98) : Theme.textPrimary
         }
         return Theme.textPrimary
     }

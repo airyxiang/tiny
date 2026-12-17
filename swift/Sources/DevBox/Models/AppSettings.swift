@@ -1,5 +1,17 @@
 import Foundation
 
+enum AppAppearance: String, CaseIterable {
+    case system, light, dark
+
+    var title: String {
+        switch self {
+        case .system: UIStrings.text("跟随系统", "System")
+        case .light: UIStrings.text("亮色", "Light")
+        case .dark: UIStrings.text("暗色", "Dark")
+        }
+    }
+}
+
 enum AppLanguage: String, CaseIterable {
     case chinese = "zh-Hans"
     case english = "en"
@@ -24,6 +36,7 @@ struct AppSettings: Equatable {
     var mfaEnabled = true
     var favoritesEnabled = true
     var windowOpacity = 80
+    var appearance: AppAppearance = .system
     var language: AppLanguage = .chinese
     var historyWidthRatio = 0.70
     var calculatorHeightRatio = 0.40
@@ -41,6 +54,7 @@ struct AppSettings: Equatable {
         shiftEnterPlain: "shift_enter_plain",
         windowPinned: "window_pinned",
         windowOpacity: "window_opacity",
+        appearance: "ui_appearance",
         language: "ui_language",
         historyWidthRatio: "layout_history_width_ratio",
         calculatorHeightRatio: "layout_calculator_height_ratio",
@@ -74,6 +88,7 @@ struct AppSettings: Equatable {
         if let value = raw(keys.windowOpacity).flatMap({ Int($0) }) {
             settings.windowOpacity = min(100, max(20, value))
         }
+        if let value = raw(keys.appearance), let appearance = AppAppearance(rawValue: value) { settings.appearance = appearance }
         if let value = raw(keys.language), let language = AppLanguage(rawValue: value) { settings.language = language }
         if let value = raw(keys.historyWidthRatio).flatMap({ Double($0) }), value.isFinite { settings.historyWidthRatio = min(0.95, max(0.05, value)) }
         if let value = raw(keys.calculatorHeightRatio).flatMap({ Double($0) }), value.isFinite { settings.calculatorHeightRatio = min(0.95, max(0.05, value)) }

@@ -61,8 +61,6 @@ struct CalcImagePreview: NSViewRepresentable {
         scroll.hasHorizontalScroller = true
         scroll.autohidesScrollers = true
         scroll.scrollerStyle = .overlay
-        scroll.scrollerKnobStyle = .light
-        scroll.appearance = NSAppearance(named: .darkAqua)
         scroll.documentView = CalcImageCanvas()
         return scroll
     }

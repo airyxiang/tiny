@@ -35,8 +35,8 @@ private struct OpacitySlider: View {
             let width = proxy.size.width
             let fraction = CGFloat(value - range.lowerBound) / CGFloat(range.upperBound - range.lowerBound)
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(50.0 / 255)).frame(height: 4)
-                Circle().fill(.white).frame(width: 10, height: 10)
+                Capsule().fill(Theme.ink.opacity(50.0 / 255)).frame(height: 4)
+                Circle().fill(Theme.ink).frame(width: 10, height: 10)
                     .offset(x: (width - 10) * fraction)
             }
             .frame(maxHeight: .infinity)
@@ -62,6 +62,9 @@ struct TitleBarView: View {
             TrafficDot(color: Theme.trafficMax, symbol: "+", enabled: false,
                        help: UIStrings.text("窗口大小和位置已锁定", "Window size and position are fixed")) {}
             Text("Tiny").font(.system(size: 14, weight: .semibold)).padding(.leading, 6)
+            if !state.minimalMode {
+                SystemStatusView(visible: state.windowVisible).padding(.leading, 8)
+            }
             Spacer(minLength: 0)
             if !state.minimalMode {
                 Button(state.publicIP) { state.fetchPublicIP() }

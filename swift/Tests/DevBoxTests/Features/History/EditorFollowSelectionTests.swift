@@ -6,10 +6,7 @@ import XCTest
 @MainActor
 final class EditorFollowSelectionTests: XCTestCase {
     private func makeState() throws -> AppState {
-        let dir = NSTemporaryDirectory() + "devbox-ui-\(UUID().uuidString)"
-        setenv("CLIP_PANEL_DB_PATH", dir + "/devbox.db", 1)
-        let state = AppState(database: try Database())
-        state.monitor.stop()
+        let state = try isolatedState(database: isolatedDatabase())
         return state
     }
 

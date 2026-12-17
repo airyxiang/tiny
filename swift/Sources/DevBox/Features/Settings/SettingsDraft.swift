@@ -12,6 +12,7 @@ struct SettingsDraft: Equatable {
     var mfaEnabled: Bool
     var favoritesEnabled: Bool
     var windowOpacity: Int
+    var appearance: AppAppearance
     var language: AppLanguage
     var historyWidthRatio: Double
     var calculatorHeightRatio: Double
@@ -30,6 +31,7 @@ struct SettingsDraft: Equatable {
         mfaEnabled = settings.mfaEnabled
         favoritesEnabled = settings.favoritesEnabled
         windowOpacity = settings.windowOpacity
+        appearance = settings.appearance
         language = settings.language
         historyWidthRatio = settings.historyWidthRatio
         calculatorHeightRatio = settings.calculatorHeightRatio

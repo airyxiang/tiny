@@ -43,7 +43,7 @@ final class DevBoxPanel: NSPanel {
         panel.hidesOnDeactivate = false
         panel.level = state.windowPinned ? .statusBar : .normal
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.hasShadow = false
+        panel.hasShadow = true
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.isMovable = state.minimalMode

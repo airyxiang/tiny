@@ -1,4 +1,5 @@
 import Foundation
+import Carbon
 
 protocol ExternalTextEditing: AnyObject {
     var isInstalled: Bool { get }
@@ -10,7 +11,7 @@ final class SubEthaEditLauncher: ExternalTextEditing {
     static let appPath = "/Applications/SubEthaEdit.app"
 
     struct LaunchError: LocalizedError {
-        var errorDescription: String? { "open exited with a non-zero status" }
+        var errorDescription: String? { "Unable to send text to SubEthaEdit. Check Automation permissions." }
     }
 
     var isInstalled: Bool {
@@ -26,17 +27,38 @@ final class SubEthaEditLauncher: ExternalTextEditing {
         }
     }
 
+    // Pass user text as an Apple event argument, never as script source or argv.
+    static let scriptSource = """
+        on opensnapshot(payload, jsonMode)
+            tell application id "de.codingmonkeys.SubEthaEdit.Mac"
+                set targetDoc to make new document
+                set contents of targetDoc to payload
+                if jsonMode then
+                    try
+                        set mode of targetDoc to "JSON"
+                    end try
+                end if
+                activate
+            end tell
+        end opensnapshot
+        """
+
+    static func event(for text: String) -> NSAppleEventDescriptor {
+        let event = NSAppleEventDescriptor(eventClass: AEEventClass(kASAppleScriptSuite),
+            eventID: AEEventID(kASSubroutineEvent), targetDescriptor: nil,
+            returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+        event.setParam(NSAppleEventDescriptor(string: "opensnapshot"), forKeyword: AEKeyword(keyASSubroutineName))
+        let arguments = NSAppleEventDescriptor.list()
+        arguments.insert(NSAppleEventDescriptor(string: text), at: 1)
+        arguments.insert(NSAppleEventDescriptor(boolean: suffix(for: text) == ".json"), at: 2)
+        event.setParam(arguments, forKeyword: AEKeyword(keyDirectObject))
+        return event
+    }
+
     func open(text: String) throws {
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("tiny-editor-\(UUID().uuidString.prefix(8))\(Self.suffix(for: text))")
-        try text.write(to: url, atomically: true, encoding: .utf8)
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        process.arguments = ["-a", Self.appPath, url.path]
-        process.standardOutput = Pipe()
-        process.standardError = Pipe()
-        try process.run()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else { throw LaunchError() }
+        guard isInstalled, let script = NSAppleScript(source: Self.scriptSource) else { throw LaunchError() }
+        var error: NSDictionary?
+        script.executeAppleEvent(Self.event(for: text), error: &error)
+        guard error == nil else { throw LaunchError() }
     }
 }

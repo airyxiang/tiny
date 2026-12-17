@@ -138,10 +138,17 @@ final class CalculatorModel: ObservableObject {
     // MARK: Source
 
     func applySource(content: String, type: ClipboardContentType, itemID: Int64?, hash: String?, force: Bool = false,
-                     decode: (String) -> NSImage? = ImageCodec.image(from:)) {
+                     editorOnly: Bool = false, decode: (String) -> NSImage? = ImageCodec.image(from:)) {
         if !(isLocked && !force) {
             if force { setLocked(false) }
             applyToEditor(content: content, type: type, decode: decode)
+        }
+
+        if editorOnly {
+            conversion?.cancel()
+            outputs = CalculatorLogic.Outputs()
+            languageTools.clearSource()
+            return
         }
 
         updateConversions(Self.conversionSourceText(content: content, type: type))
