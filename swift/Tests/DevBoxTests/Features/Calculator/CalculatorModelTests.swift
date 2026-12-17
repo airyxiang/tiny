@@ -57,6 +57,30 @@ final class CalculatorModelTests: XCTestCase {
         XCTAssertFalse(model.isLocked)
     }
 
+    func testFavoriteOnlyUpdatesEditorUntilHistoryIsSelectedAgain() {
+        let model = makeModel()
+        apply(model, "255")
+        model.languageTools.setVisible(true)
+        XCTAssertTrue(model.languageTools.translation.isLoading)
+
+        model.applySource(content: "42", type: .text, itemID: 2, hash: "t", editorOnly: true)
+        XCTAssertEqual(model.text, "42")
+        XCTAssertEqual(model.outputs, CalculatorLogic.Outputs())
+        XCTAssertEqual(model.languageTools.translation, ToolSectionState())
+
+        model.applySource(content: pngPayload(width: 3, height: 4), type: .image, itemID: 3, hash: "i", editorOnly: true)
+        XCTAssertEqual(model.mode, .image)
+        model.languageTools.setVisible(false)
+        model.languageTools.setVisible(true)
+        XCTAssertEqual(model.languageTools.ocr, ToolSectionState())
+        XCTAssertEqual(model.languageTools.translation, ToolSectionState())
+
+        apply(model, "42")
+        XCTAssertEqual(model.outputs.hex, "2A")
+        XCTAssertTrue(model.languageTools.translation.isLoading)
+        model.languageTools.setVisible(false)
+    }
+
     func testConversionGroupsMatchPythonLayout() {
         XCTAssertEqual(CalculatorModel.groups.map { $0.section.title }, ["进制转换", "地址转换", "字符转码"])
         XCTAssertEqual(CalculatorModel.groups[0].rows.map(\.label), ["Binary", "Octal", "Decimal", "Hex", "Bytes"])

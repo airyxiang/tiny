@@ -83,7 +83,7 @@ struct RightColumn: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if state.settings.mfaEnabled { MFASection().padding(9).panelSurface(Theme.sidebar) }
+            if state.settings.mfaEnabled { MFASection(session: state.mfaSession).padding(9).panelSurface(Theme.sidebar) }
             if state.settings.favoritesEnabled {
                 FavoritesSection().padding(9).panelSurface(Theme.sidebar)
                     .focusable()
@@ -111,7 +111,7 @@ private struct MinimalHeader: View {
             Button { state.toggleMinimal() } label: {
                 Image(systemName: "arrow.up.left.and.arrow.down.right")
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.white.opacity(hovering ? 0.95 : 0.48))
+                    .foregroundStyle(Theme.ink.opacity(hovering ? 0.95 : 0.48))
                     .frame(width: 32, height: 20)
                     .contentShape(Rectangle())
             }
@@ -123,7 +123,7 @@ private struct MinimalHeader: View {
         }
         .frame(height: 20)
         .overlay {
-            Capsule().fill(.white.opacity(0.28))
+            Capsule().fill(Theme.ink.opacity(0.28))
                 .frame(width: 36, height: 3)
                 .allowsHitTesting(false)
         }
@@ -188,8 +188,7 @@ struct MainView: View {
             .animation(.easeInOut(duration: 0.18), value: pane)
             .clipShape(RoundedRectangle(cornerRadius: Theme.panelRadius))
         }
-        .foregroundStyle(.white)
-        .environment(\.colorScheme, .dark)
+        .foregroundStyle(Theme.ink)
         .toastOverlay(state.toast)
         .sheet(isPresented: $state.showSettings) { SettingsDialog().environmentObject(state) }
         .sheet(isPresented: Binding(get: { state.comparison != nil }, set: { if !$0 { state.comparison = nil } })) {

@@ -20,9 +20,10 @@ enum FocusZone: Hashable {
     @Published var windowVisible = false
     @Published var settings = AppSettings() {
         didSet {
+            if !settings.mfaEnabled && oldValue.mfaEnabled { mfaSession.lock() }
             if settings.sensitiveKeywords != oldValue.sensitiveKeywords ||
                 settings.sensitivePanelHidden != oldValue.sensitivePanelHidden {
-                keywords = settings.sensitiveKeywords.map { $0.lowercased() }
+                sensitiveMatcher = SensitiveMatcher(settings.sensitiveKeywords)
                 invalidateLists()
             }
         }
@@ -34,7 +35,7 @@ enum FocusZone: Hashable {
     private var searchTask: Task<Void, Never>?
     private var historyCache: [ClipboardItem]?
     private var favoritesCache: [ClipboardItem]?
-    private var keywords: [String] = []
+    private var sensitiveMatcher = SensitiveMatcher([])
     @Published var typeFilters: Set<TypeFilter> = [] { didSet { historyCache = nil } }
     @Published var viewMode: HistoryViewMode = .cards
     @Published var minimalMode = false { didSet { invalidateLists() } }
@@ -51,19 +52,24 @@ enum FocusZone: Hashable {
 
     /// Item shown in the detail/calculator panel. `detailRevision` bumps on every `showDetail` call.
     @Published private(set) var detailItem: ClipboardItem?
+    private(set) var detailEditorOnly = false
     @Published private(set) var detailRevision = 0
 
     /// Pair of items to compare; presenting it opens the diff dialog.
     @Published var comparison: (left: ClipboardItem, right: ClipboardItem)?
 
     let database: Database
-    let monitor = ClipboardMonitor()
+    let monitor: ClipboardMonitor
+    let mfaSession: MFASession
     private var toastTask: Task<Void, Never>?
     private var savedViewMode: HistoryViewMode = .cards
     private var isLoadingMore = false
     private var pendingPage = false
 
-    init(database: Database) {
+    init(database: Database, monitor: ClipboardMonitor = ClipboardMonitor(), mfaSession: MFASession? = nil) {
+        self.mfaSession = mfaSession ?? MFASession()
+        self.mfaSession.onLock = { [weak monitor] in monitor?.clearCodeIfCurrent() }
+        self.monitor = monitor
         self.database = database
         reloadSettings()
         windowPinned = settings.windowPinned
@@ -91,6 +97,7 @@ enum FocusZone: Hashable {
     func reloadSettings() {
         settings = AppSettings.load(from: database)
         UIStrings.language = settings.language
+        NSApp?.appearance = settings.appearance.nativeAppearance
         windowOpacity = settings.windowOpacity
         evaluateSensitiveState()
         refreshDetailVisibility()
@@ -172,7 +179,7 @@ enum FocusZone: Hashable {
     }
 
     func isHidden(_ item: ClipboardItem) -> Bool {
-        settings.sensitivePanelHidden && item.matchesSensitive(keywords)
+        settings.sensitivePanelHidden && item.matchesSensitive(sensitiveMatcher)
     }
 
     var isListEmpty: Bool { visibleItems.isEmpty }
@@ -228,13 +235,13 @@ enum FocusZone: Hashable {
                 try? database.refreshTimestamp(item)
             }.value
         } else {
-            let keywords = self.keywords
+            let matcher = sensitiveMatcher
             let saved = await Task.detached(priority: .userInitiated) { () -> (ClipboardItem, String?, Bool)? in
                 var next = incoming
                 next.contentHash = hash
-                let normalized = next.isTextual && !keywords.isEmpty ? next.content.lowercased() : nil
-                let sensitive = normalized.map { text in keywords.contains { text.contains($0) } } ?? false
-                next.encrypted = sensitive && FernetCompat.isAvailable
+                let normalized = next.isTextual && !matcher.isEmpty ? next.content.lowercased() : nil
+                let sensitive = normalized.map { matcher.matches(normalized: $0) } ?? false
+                next.encrypted = sensitive
                 next.timestamp = Date()
                 guard let id = try? database.save(next) else { return nil }
                 next.id = id
@@ -244,9 +251,12 @@ enum FocusZone: Hashable {
                 }
                 return (next, normalized, sensitive)
             }.value
-            guard let (next, normalized, sensitive) = saved else { return }
+            guard let (next, normalized, sensitive) = saved else {
+                showToast(UIStrings.text("未能安全保存剪贴板内容", "Could not save clipboard content securely"))
+                return
+            }
             item = next
-            if let normalized { item.cacheSensitivity(normalized, keywords: keywords, matches: sensitive) }
+            if let normalized { item.cacheSensitivity(normalized, matcher: matcher, matches: sensitive) }
             items.insert(item, at: 0)
             totalItemCount += 1
             var removed: [Int64] = []
@@ -296,7 +306,8 @@ enum FocusZone: Hashable {
 
     // MARK: Detail panel
 
-    func showDetail(_ item: ClipboardItem?) {
+    func showDetail(_ item: ClipboardItem?, editorOnly: Bool = false) {
+        detailEditorOnly = editorOnly
         if let item, isHidden(item) { detailItem = nil } else { detailItem = item }
         detailRevision += 1
     }
@@ -340,7 +351,7 @@ enum FocusZone: Hashable {
 
     func selectFavorite(_ item: ClipboardItem) {
         selectedFavoriteID = item.id
-        showDetail(item)
+        showDetail(item, editorOnly: true)
     }
 
     var selectedItem: ClipboardItem? { visibleItems.first { $0.id == selectedItemID } }
@@ -382,7 +393,7 @@ enum FocusZone: Hashable {
     // MARK: Copy / paste
 
     private func writeToPasteboard(_ item: ClipboardItem) {
-        let board = NSPasteboard.general
+        let board = monitor.board
         board.clearContents()
         switch item.contentType {
         case .image:
@@ -428,8 +439,8 @@ enum FocusZone: Hashable {
     }
 
     private func setText(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        monitor.board.clearContents()
+        monitor.board.setString(text, forType: .string)
     }
 
     enum CleanKind { case trim, jsonPretty, jsonMinify }
@@ -457,7 +468,7 @@ enum FocusZone: Hashable {
     }
 
     func clearClipboard() {
-        monitor.performWithoutCapture { NSPasteboard.general.clearContents() }
+        monitor.performWithoutCapture { monitor.board.clearContents() }
     }
 
     // MARK: Compare
@@ -477,24 +488,19 @@ enum FocusZone: Hashable {
 
     func evaluateSensitiveState() {
         indicatorTask?.cancel()
-        guard settings.sensitiveIndicatorEnabled, !keywords.isEmpty,
-              let text = NSPasteboard.general.string(forType: .string), !text.isEmpty else {
-            SensitiveIndicatorController.shared.hide()
-            return
-        }
-        let change = NSPasteboard.general.changeCount
-        indicatorTask = Task { [weak self, keywords] in
-            let active = await Task.detached(priority: .userInitiated) {
-                let normalized = text.lowercased()
-                return keywords.contains { normalized.contains($0) }
+        let indicator = SensitiveIndicatorController.shared
+        indicator.hide()
+        guard settings.sensitiveIndicatorEnabled, !sensitiveMatcher.isEmpty,
+              let snapshot = SensitiveClipboardSnapshot(monitor.board) else { return }
+        indicatorTask = Task { [weak self, sensitiveMatcher] in
+            let matches = await Task.detached(priority: .userInitiated) { [text = snapshot.text] in
+                sensitiveMatcher.matchingKeywords(in: text)
             }.value
-            guard !Task.isCancelled, let self, NSPasteboard.general.changeCount == change else { return }
-            if active {
-                SensitiveIndicatorController.shared.show(corner: self.settings.sensitiveIndicatorCorner) { [weak self] in
-                    self?.clearClipboard()
-                }
-            } else {
-                SensitiveIndicatorController.shared.hide()
+            guard !Task.isCancelled, let self, snapshot.isCurrent, !matches.isEmpty else { return }
+            indicator.show(corner: self.settings.sensitiveIndicatorCorner, matches: matches) { [weak self] in
+                // A click can arrive before the monitor detects the next copy.
+                guard snapshot.isCurrent else { return }
+                self?.clearClipboard()
             }
         }
     }

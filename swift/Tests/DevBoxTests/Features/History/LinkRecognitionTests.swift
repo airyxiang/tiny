@@ -29,22 +29,12 @@ final class LinkRecognitionTests: XCTestCase {
 
     @MainActor
     func testLegacyLinkFilteringAndDeduplication() async throws {
-        let previous = ProcessInfo.processInfo.environment["CLIP_PANEL_DB_PATH"]
-        let path = NSTemporaryDirectory() + "tiny-links-\(UUID().uuidString).db"
-        try Data().write(to: URL(fileURLWithPath: path), options: .withoutOverwriting)
-        setenv("CLIP_PANEL_DB_PATH", path, 1)
-        defer {
-            if let previous { setenv("CLIP_PANEL_DB_PATH", previous, 1) }
-            else { unsetenv("CLIP_PANEL_DB_PATH") }
-        }
-        let db = try Database()
-        guard db.path.path == path else { throw DatabaseError.open("Expected isolated test database") }
+        let db = try isolatedDatabase()
         let address = "https://example.com/path"
         let id = try db.save(item(address))
         try db.execute("UPDATE clipboard_items SET content_type='text' WHERE id=\(id)")
         try db.addFavorite(from: id, tags: ["demo"])
-        let state = AppState(database: db)
-        state.monitor.stop()
+        let state = isolatedState(database: db)
         state.typeFilters = [.link]
         XCTAssertEqual(state.visibleItems.map(\.id), [id])
         XCTAssertEqual(state.favorites.first?.contentType, .url)

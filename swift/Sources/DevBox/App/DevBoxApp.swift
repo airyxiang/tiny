@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import LocalAuthentication
 import SwiftUI
 
 extension Notification.Name {
@@ -14,19 +15,80 @@ extension Notification.Name {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildMainMenu()
+        startWithDatabase()
+    }
+
+    private func startWithDatabase() {
         let database: Database
-        do { database = try Database() } catch {
+        do {
+            database = try Database()
+            try database.migrateMFA()
+            try database.maintainOCR()
+        } catch KeyFailure.missing where FileManager.default.fileExists(atPath: Database.defaultPath.path) {
+            Task { await recoverDatabase() }
+            return
+        } catch {
             NSApp.presentError(error)
             NSApp.terminate(nil)
             return
         }
         state = AppState(database: database)
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,
+                     NSWorkspace.sessionDidResignActiveNotification] {
+            center.addObserver(self, selector: #selector(lockMFA), name: name, object: nil)
+        }
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(lockMFA),
+            name: Notification.Name("com.apple.screenIsLocked"), object: nil, suspensionBehavior: .deliverImmediately)
         WindowController.shared.install(state: state)
         buildStatusItem()
         registerHotkey()
         observeHotkeyChanges()
         showOnboardingIfNeeded()
         WindowController.shared.show()
+    }
+
+    private func recoverDatabase() async {
+        let alert = NSAlert()
+        alert.messageText = "Tiny 数据库密钥缺失"
+        alert.informativeText = "请输入数据库密钥备份的密码，选择 .tinykey 文件并验证身份。原数据库不会被覆盖。"
+        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        let restoreSeeds = NSButton(checkboxWithTitle: "同时恢复备份中的 MFA 密钥（账户列表需匹配）", target: nil, action: nil)
+        restoreSeeds.state = .on
+        let options = NSStackView(views: [field, restoreSeeds])
+        options.orientation = .vertical
+        options.alignment = .leading
+        options.frame = NSRect(x: 0, y: 0, width: 360, height: 60)
+        field.widthAnchor.constraint(equalToConstant: 340).isActive = true
+        alert.accessoryView = options
+        alert.addButton(withTitle: "选择备份")
+        alert.addButton(withTitle: "退出")
+        let panel = NSOpenPanel()
+        guard alert.runModal() == .alertFirstButtonReturn, panel.runModal() == .OK, let url = panel.url,
+              (try? await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "恢复 Tiny 数据库密钥")) == true else {
+            NSApp.terminate(nil)
+            return
+        }
+        do {
+            let withMFA = restoreSeeds.state == .on
+            let password = field.stringValue
+            field.stringValue = ""
+            try await Task.detached {
+                try Database.recover(at: Database.defaultPath, from: url, password: password, keyStore: .database, restoreMFA: withMFA)
+            }.value
+            startWithDatabase()
+        } catch {
+            let failure = NSAlert()
+            failure.messageText = "恢复失败，请检查密码和数据库。若 MFA 账户列表有变化，可重试并取消勾选 MFA。"
+            failure.runModal()
+            NSApp.terminate(nil)
+        }
+    }
+
+    @objc private func lockMFA(_ notification: Notification) { state?.mfaSession.lock() }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        state?.monitor.clearCodeIfCurrent()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -79,10 +141,22 @@ extension Notification.Name {
         return image
     }
 
+    @objc private func showAbout() {
+        let alert = NSAlert()
+        alert.messageText = "Tiny " + BuildInfo.current.version
+        alert.informativeText = BuildInfo.current.stamp + "\n\n" + Bundle.main.bundleURL.path
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
+    }
+
     private func buildStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.image = statusIcon()
         let menu = NSMenu()
+        let info = BuildInfo.current
+        item.button?.toolTip = info.label
+        menu.addItem(NSMenuItem(title: UIStrings.text("关于 ", "About ") + info.label, action: #selector(showAbout), keyEquivalent: ""))
+        menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "显示/隐藏", action: #selector(toggleWindow), keyEquivalent: ""))
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "退出", action: #selector(quit), keyEquivalent: ""))
@@ -139,7 +213,7 @@ extension Notification.Name {
         • 右键条目可“以纯文本复制/粘贴”、JSON 美化/压缩、去除多余空白
 
         为正常使用自动粘贴，请在“系统设置 → 隐私与安全性”中授予“辅助功能”权限。
-        剪贴板内容仅保存在本机，敏感内容会自动本地加密。
+        本机数据库已启用整库加密，请在设置中备份数据库密钥。
         """
         alert.runModal()
         try? state.database.setSetting(key, "1")
@@ -150,6 +224,37 @@ extension Notification.Name {
 
 @main struct DevBoxMain {
     @MainActor static func main() {
+        if CommandLine.arguments.dropFirst().first == "--clean-ocr" {
+            do {
+                guard let path = ProcessInfo.processInfo.environment["CLIP_PANEL_DB_PATH"],
+                      FileManager.default.fileExists(atPath: path) else { exit(2) }
+                let database = try Database(path: URL(fileURLWithPath: path))
+                print("Before", try database.verificationSummary())
+                try database.maintainOCR()
+                print("After", try database.verificationSummary())
+                return
+            } catch {
+                print("OCR maintenance failed: \(type(of: error))")
+                exit(1)
+            }
+        }
+        if CommandLine.arguments.dropFirst().first == "--migrate-and-verify" {
+            do {
+                let database = try Database()
+                let preflight = try database.mfaPreflight()
+                print("MFA pending=\(preflight.pending) unsupported=\(preflight.unsupported)")
+                let count = try database.migrateMFA()
+                let usable = try database.verifyMFA()
+                print(try database.verificationSummary(), "migrated=\(count) verified seeds, usable=\(usable)")
+                return
+            } catch let failure as KeyFailure {
+                print("Migration failed: \(failure)")
+                exit(1)
+            } catch {
+                print("Migration failed: \(String(describing: type(of: error)))")
+                exit(1)
+            }
+        }
         let app = NSApplication.shared
         let delegate = AppDelegate()
         app.delegate = delegate

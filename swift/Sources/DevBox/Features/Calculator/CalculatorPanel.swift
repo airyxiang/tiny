@@ -42,7 +42,9 @@ struct CalculatorPanel: View {
     }
 
     private func sync() async {
-        guard let item = state.detailItem ?? state.selectedItem ?? state.selectedFavorite else {
+        let detail = state.detailItem ?? state.selectedItem
+        let editorOnly = detail == nil || (state.detailItem != nil && state.detailEditorOnly)
+        guard let item = detail ?? state.selectedFavorite else {
             model.clearSource()
             return
         }
@@ -52,11 +54,11 @@ struct CalculatorPanel: View {
             let decoded = await Task.detached(priority: .userInitiated) { ImageCodec.image(from: payload) }.value
             guard !Task.isCancelled else { return }
             model.applySource(content: payload, type: .image, itemID: item.id, hash: item.contentHash,
-                              decode: { _ in decoded })
+                              editorOnly: editorOnly, decode: { _ in decoded })
             return
         }
         let content = item.content
-        model.applySource(content: content, type: item.contentType, itemID: item.id, hash: item.contentHash)
+        model.applySource(content: content, type: item.contentType, itemID: item.id, hash: item.contentHash, editorOnly: editorOnly)
     }
 }
 
@@ -272,7 +274,7 @@ private struct ImagePreviewDialog: View {
             HStack {
                 Text(UIStrings.text("图片预览", "Image preview"))
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.ink)
                 Spacer()
                 Button(UIStrings.text("适应窗口", "Fit to window")) { scale = fitScale }
                     .buttonStyle(CalcToolbarButtonStyle(checked: abs(scale - fitScale) < 0.01))
@@ -293,7 +295,7 @@ private struct ImagePreviewDialog: View {
                         .frame(width: max(1, image.size.width * scale), height: max(1, image.size.height * scale))
                         .frame(minWidth: proxy.size.width, minHeight: proxy.size.height)
                 }
-                .background(Color.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .background(Theme.inputFill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                 .onAppear {
                     availableSize = proxy.size
                     guard image.size.width > 0, image.size.height > 0 else { return }
@@ -308,7 +310,6 @@ private struct ImagePreviewDialog: View {
         .padding(12)
         .frame(width: previewSize.width, height: previewSize.height)
         .background(Theme.panelOpaqueBackground)
-        .preferredColorScheme(.dark)
     }
 }
 

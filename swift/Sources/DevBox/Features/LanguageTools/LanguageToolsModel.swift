@@ -28,6 +28,7 @@ final class LanguageToolsModel: ObservableObject {
     @Published private(set) var activeKind: Kind = .translation
 
     private(set) var isVisible = false
+    private var hasSource = false
     private var content = ""
     private var contentType: ClipboardContentType = .text
     private var itemID: Int64?
@@ -70,17 +71,32 @@ final class LanguageToolsModel: ObservableObject {
     // MARK: Source
 
     func setSource(content: String, contentType: ClipboardContentType?, itemID: Int64?, contentHash: String?) {
-        cancelAllTasks()
+        hasSource = true
         self.content = content
         self.contentType = contentType ?? .text
         activeKind = self.contentType == .image ? .ocr : .translation
         self.itemID = itemID
         self.contentHash = contentHash ?? ""
+        resetResults()
+        startEligibleTasks()
+    }
+
+    func clearSource() {
+        hasSource = false
+        content = ""
+        contentType = .text
+        itemID = nil
+        contentHash = ""
+        activeKind = .translation
+        resetResults()
+    }
+
+    private func resetResults() {
+        cancelAllTasks()
         swapped = false
         translation = ToolSectionState()
         ocr = ToolSectionState()
         updateDirectionLabel()
-        startEligibleTasks()
     }
 
     // MARK: Visibility and expansion
@@ -123,11 +139,11 @@ final class LanguageToolsModel: ObservableObject {
     // MARK: Tasks
 
     func isActive(_ kind: Kind) -> Bool {
-        isVisible && kind == activeKind
+        hasSource && isVisible && kind == activeKind
     }
 
     private func startEligibleTasks() {
-        guard isVisible else { return }
+        guard hasSource, isVisible else { return }
         startTask(activeKind)
     }
 

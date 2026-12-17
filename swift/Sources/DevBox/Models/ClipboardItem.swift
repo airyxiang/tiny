@@ -46,7 +46,7 @@ struct ClipboardItem: Identifiable, Hashable {
         func hash(into hasher: inout Hasher) {}
         var normalized: String?
         var tags: String?
-        var sensitive: (keywords: [String], matches: Bool)?
+        var sensitive: (matcher: SensitiveMatcher, matches: Bool)?
         var paths: [String]?
         var previews: [HistoryViewMode: String] = [:]
     }
@@ -65,16 +65,16 @@ struct ClipboardItem: Identifiable, Hashable {
         return value
     }
 
-    @MainActor func cacheSensitivity(_ normalized: String, keywords: [String], matches: Bool) {
+    @MainActor func cacheSensitivity(_ normalized: String, matcher: SensitiveMatcher, matches: Bool) {
         cache.normalized = normalized
-        cache.sensitive = (keywords, matches)
+        cache.sensitive = (matcher, matches)
     }
 
-    @MainActor func matchesSensitive(_ keywords: [String]) -> Bool {
-        guard isTextual, !content.isEmpty, !keywords.isEmpty else { return false }
-        if let hit = cache.sensitive, hit.keywords == keywords { return hit.matches }
-        let result = keywords.contains { searchText.contains($0) }
-        cache.sensitive = (keywords, result)
+    @MainActor func matchesSensitive(_ matcher: SensitiveMatcher) -> Bool {
+        guard isTextual, !content.isEmpty, !matcher.isEmpty else { return false }
+        if let hit = cache.sensitive, hit.matcher === matcher { return hit.matches }
+        let result = matcher.matches(normalized: searchText)
+        cache.sensitive = (matcher, result)
         return result
     }
 

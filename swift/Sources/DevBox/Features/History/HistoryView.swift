@@ -90,7 +90,7 @@ private struct ItemIcon: View {
         .background(item.contentType == .image && !state.minimalMode ? Color.black.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 5))
         .overlay(alignment: .bottomTrailing) {
             if !state.minimalMode, let dimensions = image?.dimensions {
-                Text(dimensions).font(.system(size: 10).monospacedDigit())
+                Text(dimensions).foregroundStyle(.white).font(.system(size: 10).monospacedDigit())
                     .padding(3).background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 4))
             }
         }
@@ -235,6 +235,12 @@ struct HistoryList: View {
     @EnvironmentObject var state: AppState
     var focus: FocusState<FocusZone?>.Binding
     @State private var navigationColumns = 1
+    @State private var visibleRect = CGRect.zero
+
+    private struct ScrollMetrics: Equatable {
+        let visibleRect: CGRect
+        let nearBottom: Bool
+    }
 
     @State private var favoriteItem: ClipboardItem?
     private var itemHeight: CGFloat {
@@ -272,15 +278,23 @@ struct HistoryList: View {
                     .frame(maxWidth: .infinity)
                 }
                 .scrollIndicators(.automatic)
-                .onScrollGeometryChange(for: Bool.self) { geo in
-                    geo.contentSize.height > geo.containerSize.height + 1
-                        && geo.contentOffset.y + geo.containerSize.height >= geo.contentSize.height - 48
-                } action: { _, nearBottom in
-                    if nearBottom { state.loadMoreIfNeeded() }
+                .onScrollGeometryChange(for: ScrollMetrics.self) { geo in
+                    ScrollMetrics(
+                        visibleRect: geo.visibleRect,
+                        nearBottom: geo.contentSize.height > geo.containerSize.height + 1
+                            && geo.contentOffset.y + geo.containerSize.height >= geo.contentSize.height - 48
+                    )
+                } action: { old, new in
+                    visibleRect = new.visibleRect
+                    if !old.nearBottom && new.nearBottom { state.loadMoreIfNeeded() }
                 }
                 .onChange(of: state.selectedItemID) { _, id in
-                    guard let id else { return }
-                    withAnimation(.easeOut(duration: 0.12)) { scroller.scrollTo(id) }
+                    guard let id, let index = items.firstIndex(where: { $0.id == id }) else { return }
+                    if visibleRect.isEmpty {
+                        scroller.scrollTo(id)
+                    } else if let anchor = layout.scrollAnchor(index: index, itemHeight: itemHeight, visibleRect: visibleRect) {
+                        scroller.scrollTo(id, anchor: anchor)
+                    }
                 }
             }
             .onChange(of: layout.columns, initial: true) { _, columns in navigationColumns = columns }
@@ -297,7 +311,19 @@ struct HistoryList: View {
         .onKeyPress(phases: [.down, .repeat]) { state.handleListKey($0, columns: navigationColumns) }
     }
 
-    struct Layout { var columns: Int; var itemWidth: CGFloat; var spacing: CGFloat; var padding: CGFloat }
+    struct Layout {
+        var columns: Int
+        var itemWidth: CGFloat
+        var spacing: CGFloat
+        var padding: CGFloat
+
+        func scrollAnchor(index: Int, itemHeight: CGFloat, visibleRect: CGRect) -> UnitPoint? {
+            let top = padding / 2 + CGFloat(index / columns) * (itemHeight + spacing)
+            if top < visibleRect.minY { return .top }
+            if top + itemHeight > visibleRect.maxY { return .bottom }
+            return nil
+        }
+    }
 
     static func layout(width: CGFloat, mode: HistoryViewMode, minimal: Bool) -> Layout {
         let spacing: CGFloat

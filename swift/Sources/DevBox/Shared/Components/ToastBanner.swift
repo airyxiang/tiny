@@ -6,10 +6,10 @@ struct ToastBanner: View {
     var body: some View {
         Text(text)
             .font(.system(size: 14))
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.ink)
             .multilineTextAlignment(.center)
             .padding(.horizontal, 23).padding(.vertical, 18)
-            .background(Color(red: 28 / 255, green: 28 / 255, blue: 30 / 255).opacity(0.88), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(Theme.banner.opacity(0.88), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.borderStrong, lineWidth: 1))
             .allowsHitTesting(false)
     }

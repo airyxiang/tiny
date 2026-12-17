@@ -112,15 +112,14 @@ struct FavoritesSection: View {
         }
             .font(.system(size: 13))
             .lineLimit(1)
-            .foregroundStyle(selected ? Color.white : Theme.textPrimary)
+            .foregroundStyle(selected ? Theme.ink : Theme.textPrimary)
             .padding(.horizontal, 7).padding(.vertical, 5)
             .background(selected ? Theme.accentSelected : hoveredID == item.id ? Theme.controlHover : Theme.result, in: RoundedRectangle(cornerRadius: 7))
             .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(selected ? Theme.accent : Theme.border))
             .contentShape(RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous))
             .overlay(FavoriteClickTarget { clickCount in
-                state.selectedFavoriteID = item.id
                 state.focusZone = .favorites
-                state.showDetail(item)
+                state.selectFavorite(item)
                 if clickCount == 2 { state.copyFavorite(item, paste: false) }
             })
             .help(item.tags.joined(separator: " / "))
@@ -204,7 +203,7 @@ struct FavoriteTagDialog: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(label).foregroundStyle(.white)
+            Text(label).foregroundStyle(Theme.ink)
             TextField("", text: $text)
                 .textFieldStyle(PanelFieldStyle())
                 .focused($focused)
@@ -215,14 +214,13 @@ struct FavoriteTagDialog: View {
                     .buttonStyle(PanelButtonStyle()).padding(.horizontal, 14).padding(.vertical, 6)
                     .keyboardShortcut(.cancelAction)
                 Button("确定") { submit() }
-                    .buttonStyle(PanelButtonStyle(fill: Theme.accent)).padding(.horizontal, 14).padding(.vertical, 6)
+                    .buttonStyle(PanelButtonStyle(prominent: true)).padding(.horizontal, 14).padding(.vertical, 6)
                     .keyboardShortcut(.defaultAction)
             }
         }
         .padding(18)
         .frame(width: 340)
         .background(SideStyle.dialogBackground)
-        .preferredColorScheme(.dark)
         .onAppear { text = initial; focused = true }
         .alert("错误", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("好") {}

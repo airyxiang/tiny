@@ -5,18 +5,8 @@ import XCTest
 @MainActor
 final class PerformanceTests: XCTestCase {
     private func makeState() throws -> AppState {
-        let previous = ProcessInfo.processInfo.environment["CLIP_PANEL_DB_PATH"]
-        let path = NSTemporaryDirectory() + "devbox-perf-\(UUID().uuidString)/devbox.db"
-        setenv("CLIP_PANEL_DB_PATH", path, 1)
-        defer {
-            if let previous { setenv("CLIP_PANEL_DB_PATH", previous, 1) }
-            else { unsetenv("CLIP_PANEL_DB_PATH") }
-        }
-        let db = try Database()
-        guard db.path.path == path else { throw DatabaseError.open("Expected isolated test database") }
-        try db.execute("DELETE FROM clipboard_items; DELETE FROM clipboard_blobs")
-        let state = AppState(database: db)
-        state.monitor.stop()
+        let db = try isolatedDatabase()
+        let state = isolatedState(database: db)
         state.settings.sensitiveKeywords = []
         state.settings.maxItems = 100
         return state

@@ -7,15 +7,15 @@ struct SearchField: View {
     var focus: FocusState<FocusZone?>.Binding
 
     var body: some View {
-        TextField("", text: $state.search, prompt: Text(placeholder).foregroundColor(.white.opacity(0.45)))
+        TextField("", text: $state.search, prompt: Text(placeholder).foregroundColor(Theme.ink.opacity(0.45)))
             .textFieldStyle(.plain)
             .font(.system(size: 13))
-            .foregroundStyle(.white.opacity(0.90))
+            .foregroundStyle(Theme.ink.opacity(0.90))
             .tint(Theme.accent)
             .padding(.leading, 32).padding(.trailing, 10).padding(.vertical, 8)
             .overlay(alignment: .leading) { Image(systemName: "magnifyingglass").foregroundStyle(Theme.textSecondary).padding(.leading, 10).allowsHitTesting(false) }
-            .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Color.white.opacity(state.minimalMode ? 0 : 0.18), lineWidth: 1))
+            .background(Theme.ink.opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Theme.ink.opacity(state.minimalMode ? 0 : 0.18), lineWidth: 1))
             .focused(focus, equals: .search)
             .onKeyPress(phases: [.down, .repeat]) { state.handleSearchKey($0) }
             .onReceive(NotificationCenter.default.publisher(for: .devBoxSearchSelectAll)) { _ in

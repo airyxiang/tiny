@@ -2,21 +2,30 @@ import Foundation
 
 extension AppState {
     func addMFASecret(issuer: String, secret: String, name: String) throws {
+        guard mfaSession.authorized else { throw KeyFailure.denied }
         let issuer = issuer.trimmingCharacters(in: .whitespacesAndNewlines)
         let secret = secret.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        try database.addMFA(name: name.isEmpty ? issuer : name, secret: secret, issuer: issuer)
+        try database.addMFA(name: name.isEmpty ? issuer : name, secret: secret, issuer: issuer, store: mfaSession.store)
         reloadMFA()
     }
 
     func removeMFASecret(_ secret: MFASecret) {
-        try? database.removeMFA(secret.id)
+        guard mfaSession.authorized, mfa.contains(secret) else { return }
+        guard (try? database.removeMFA(secret, store: mfaSession.store)) != nil else {
+            showToast(UIStrings.text("删除 MFA 失败", "Failed to delete MFA account"))
+            return
+        }
+        mfaSession.lock()
         reloadMFA()
     }
 
-    /// Copies a one-time code without recording it in history (goes through `copy`, which suppresses capture).
-    func copyMFACode(_ code: String) {
-        copy(ClipboardItem(id: 0, content: code, contentType: .text, timestamp: Date(), tags: [], pinned: false, encrypted: false, contentHash: nil))
+    func copyMFACode(_ account: MFASecret) {
+        guard mfa.contains(account), let code = mfaSession.code(for: account) else { return }
+        guard monitor.copyCode(code) else {
+            showToast(UIStrings.text("2FA 验证码复制失败", "Could not copy 2FA code"))
+            return
+        }
         showToast(UIStrings.text("2FA 验证码已复制", "2FA code copied"))
     }
 }

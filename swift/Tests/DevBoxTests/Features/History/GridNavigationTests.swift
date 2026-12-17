@@ -1,9 +1,36 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import DevBox
 
 @MainActor
 final class GridNavigationTests: XCTestCase {
+    func testGridScrollsOnlyWhenSelectedRowCrossesViewport() {
+        let layout = HistoryList.layout(width: 800, mode: .cards, minimal: false)
+        XCTAssertEqual(layout.columns, 3)
+        // Four 97-point rows, three 8-point gaps and 4 points of top padding.
+        let viewport = CGRect(x: 0, y: 0, width: 800, height: 416)
+        XCTAssertNil(layout.scrollAnchor(index: 11, itemHeight: 97, visibleRect: viewport))
+        XCTAssertEqual(layout.scrollAnchor(index: 12, itemHeight: 97, visibleRect: viewport), .bottom)
+        XCTAssertEqual(layout.scrollAnchor(index: 17, itemHeight: 97, visibleRect: viewport), .bottom)
+        let shifted = viewport.offsetBy(dx: 0, dy: 105)
+        XCTAssertNil(layout.scrollAnchor(index: 14, itemHeight: 97, visibleRect: shifted))
+        XCTAssertNil(layout.scrollAnchor(index: 3, itemHeight: 97, visibleRect: shifted))
+        XCTAssertEqual(layout.scrollAnchor(index: 2, itemHeight: 97, visibleRect: shifted), .top)
+    }
+
+    func testPartiallyVisibleListRowsScrollAtEitherEdge() {
+        for minimal in [false, true] {
+            let layout = HistoryList.layout(width: 360, mode: .list, minimal: minimal)
+            let height: CGFloat = minimal ? 48 : 96
+            let top: CGFloat = minimal ? 53 : 109
+            let viewport = CGRect(x: 0, y: top, width: 360, height: height)
+            XCTAssertNil(layout.scrollAnchor(index: 1, itemHeight: height, visibleRect: viewport))
+            XCTAssertEqual(layout.scrollAnchor(index: 1, itemHeight: height, visibleRect: viewport.offsetBy(dx: 0, dy: 1)), .top)
+            XCTAssertEqual(layout.scrollAnchor(index: 1, itemHeight: height, visibleRect: viewport.offsetBy(dx: 0, dy: -1)), .bottom)
+        }
+    }
+
     func testHistoryGridFitsThreeCardsAtDefaultSplit() {
         let width = (WindowController.normalSize.width - 30) * AppSettings().historyWidthRatio - 16
         let layout = HistoryList.layout(width: width, mode: .cards, minimal: false)
@@ -15,10 +42,7 @@ final class GridNavigationTests: XCTestCase {
     }
 
     private func makeState() async throws -> AppState {
-        let dir = NSTemporaryDirectory() + "devbox-nav-\(UUID().uuidString)"
-        setenv("CLIP_PANEL_DB_PATH", dir + "/devbox.db", 1)
-        let state = AppState(database: try Database())
-        state.monitor.stop()
+        let state = try isolatedState(database: isolatedDatabase())
         for index in 0..<10 {
             await state.record(ClipboardItem(id: 0, content: "grid-nav-\(UUID().uuidString)-\(index)", contentType: .text, timestamp: Date(), tags: [], pinned: false, encrypted: false, contentHash: nil)).value
         }
