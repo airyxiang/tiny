@@ -1,6 +1,6 @@
-# DevBox
+# Tiny
 
-DevBox is a macOS clipboard manager and developer panel. This repository contains two independently built implementations.
+Tiny is a lovely dog who can help you to manage clipboard and developer panel. This repository contains two independently built implementations.
 
 | Implementation | Run from the repository root | Build and test instructions |
 | --- | --- | --- |
