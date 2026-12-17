@@ -1,6 +1,6 @@
 # Tiny
 
-Tiny 是 macOS 剪贴板和开发工具面板。当前维护 Swift 版，构建和测试见 [Swift 指南](swift/README.md)。旧版 Python 仅保留作历史参考，数据不会与 Tiny 同步。
+Tiny 是一只可爱的小狗，帮你管理 macOS 剪贴板和开发工具面板。当前维护 Swift 版，构建和测试见 [Swift 指南](swift/README.md)。旧版 Python 仅保留作历史参考，数据不会与 Tiny 同步。
 
 在 macOS 菜单栏点击 Tiny 图标，选择「关于 Tiny」查看运行路径。设置页也显示版本、打包时间和 Git 短哈希。打包时 Swift 目录有未提交的修改会显示 `+dirty`。
 
