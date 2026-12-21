@@ -83,7 +83,7 @@ struct RightColumn: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if state.settings.mfaEnabled { MFASection(session: state.mfaSession).padding(9).panelSurface(Theme.sidebar) }
+            if state.settings.mfaEnabled { MFASection(session: state.mfaSession) }
             if state.settings.favoritesEnabled {
                 FavoritesSection().padding(9).panelSurface(Theme.sidebar)
                     .focusable()

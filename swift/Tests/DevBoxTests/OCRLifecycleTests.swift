@@ -67,8 +67,10 @@ final class OCRLifecycleTests: XCTestCase {
         XCTAssertTrue(script.compileAndReturnError(&error), "\(String(describing: error))")
     }
 
-    func testBuildLabelIncludesRevision() {
+    func testBuildStampOnlyAppearsInDetails() {
         let stamp = "2026-12-17 11:32:10 +0800 · abc123+dirty"
-        XCTAssertEqual(BuildInfo(version: "1.0.0", stamp: stamp).label, "Tiny 1.0.0 · " + stamp)
+        let info = BuildInfo(version: "1.0.0", stamp: stamp)
+        XCTAssertEqual(info.label, "Tiny 1.0.0")
+        XCTAssertEqual(info.details, "2026-12-17 11:32:10 +0800\nabc123+dirty\n\n" + Bundle.main.bundleURL.path)
     }
 }

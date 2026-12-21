@@ -1,9 +1,19 @@
-import Foundation
+import AppKit
 
 struct BuildInfo {
     let version: String
     let stamp: String
-    var label: String { "Tiny \(version) · \(stamp)" }
+    var label: String { "Tiny \(version)" }
+    var details: String { stamp.replacingOccurrences(of: " · ", with: "\n") + "\n\n" + Bundle.main.bundleURL.path }
+
+    @MainActor
+    func showAbout() {
+        let alert = NSAlert()
+        alert.messageText = label
+        alert.informativeText = details
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
+    }
 
     // Cache the running build even if the app bundle is later replaced.
     static let current: BuildInfo = {

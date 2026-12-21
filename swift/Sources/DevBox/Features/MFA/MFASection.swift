@@ -24,36 +24,18 @@ struct MFASection: View {
     private var current: MFASecret? { state.mfa.first { $0.id == selectedID } ?? state.mfa.first }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                SectionHeading(title: "2FA (\(state.mfa.count))", icon: "checkmark.shield.fill", tint: Theme.mint)
-                Spacer()
-                if session.unlocked {
-                    PanelAction(icon: "lock.fill", title: UIStrings.text("立即锁定", "Lock now")) { session.lock() }
-                    PanelAction(icon: "plus", title: UIStrings.text("添加 2FA", "Add 2FA")) { showAdd = true }
+        Group {
+            if session.unlocked {
+                card
+            } else {
+                Button {
+                    Task { await WindowController.shared.unlockMFA(session) }
+                } label: {
+                    card.contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .disabled(session.authenticating)
             }
-            VStack(spacing: 8) {
-                if !session.unlocked {
-                    Button {
-                        Task { await session.unlock() }
-                    } label: {
-                        Label(UIStrings.text("解锁 MFA", "Unlock MFA"), systemImage: "lock.fill")
-                            .frame(maxWidth: .infinity).padding(.vertical, 8)
-                    }
-                    .buttonStyle(.plain).disabled(session.authenticating)
-                } else if let current {
-                    if state.windowVisible { row(for: current) }
-                } else {
-                    Text(UIStrings.text("暂无 2FA 条目", "No 2FA entries"))
-                        .foregroundStyle(Theme.textSecondary)
-                        .padding(8)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            .padding(10)
-            .background(flashOn ? Theme.success.opacity(0.24) : Theme.result, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(flashOn ? Theme.success : Theme.border))
         }
         .onChange(of: session.unlocked) { _, unlocked in
             if !unlocked {
@@ -70,6 +52,37 @@ struct MFASection: View {
         } message: { secret in
             Text("确定删除「\(secret.name)」吗？")
         }
+    }
+
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                SectionHeading(title: "2FA (\(state.mfa.count))", icon: "checkmark.shield.fill", tint: Theme.mint)
+                Spacer()
+                if session.unlocked {
+                    PanelAction(icon: "lock.fill", title: UIStrings.text("立即锁定", "Lock now")) { session.lock() }
+                    PanelAction(icon: "plus", title: UIStrings.text("添加 2FA", "Add 2FA")) { showAdd = true }
+                }
+            }
+            VStack(spacing: 8) {
+                if !session.unlocked {
+                    Label(UIStrings.text("解锁 MFA", "Unlock MFA"), systemImage: "lock.fill")
+                        .frame(maxWidth: .infinity).padding(.vertical, 8)
+                } else if let current {
+                    if state.windowVisible { row(for: current) }
+                } else {
+                    Text(UIStrings.text("暂无 2FA 条目", "No 2FA entries"))
+                        .foregroundStyle(Theme.textSecondary)
+                        .padding(8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(10)
+            .background(flashOn ? Theme.success.opacity(0.24) : Theme.result, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(flashOn ? Theme.success : Theme.border))
+        }
+        .padding(9)
+        .panelSurface(Theme.sidebar)
     }
 
     private func row(for secret: MFASecret) -> some View {
@@ -181,6 +194,7 @@ struct MFAAddDialog: View {
         .padding(18)
         .frame(width: 340)
         .background(SideStyle.dialogBackground)
+        .background(DialogReturnKey(submit: submit))
         .alert("错误", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("好") {}
         } message: { Text(errorMessage ?? "") }

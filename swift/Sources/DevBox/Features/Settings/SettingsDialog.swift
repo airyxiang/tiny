@@ -16,8 +16,8 @@ struct SettingsDialog: View {
         VStack(alignment: .leading, spacing: 14) {
             Grid(alignment: .topLeading, horizontalSpacing: 10, verticalSpacing: 10) {
                 row(UIStrings.text("关于", "About")) {
-                    Text(BuildInfo.current.label).font(.caption).foregroundStyle(Theme.textPrimary)
-                        .textSelection(.enabled).help(Bundle.main.bundleURL.path)
+                    Button(BuildInfo.current.label) { BuildInfo.current.showAbout() }
+                        .buttonStyle(.plain).font(.caption).foregroundStyle(Theme.textPrimary)
                 }
                 row("唤起快捷键:") {
                     TextField("例如：ctrl+alt+cmd+i", text: $draft.hotkey).textFieldStyle(PanelFieldStyle())
@@ -114,6 +114,7 @@ struct SettingsDialog: View {
         .padding(20)
         .frame(minWidth: 380)
         .background(SideStyle.dialogBackground)
+        .background(DialogReturnKey(submit: save))
         .onAppear(perform: load)
         .sheet(isPresented: $showKeyBackup) { KeyBackupDialog().environmentObject(state) }
         .alert("错误", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {

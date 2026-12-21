@@ -142,11 +142,7 @@ extension Notification.Name {
     }
 
     @objc private func showAbout() {
-        let alert = NSAlert()
-        alert.messageText = "Tiny " + BuildInfo.current.version
-        alert.informativeText = BuildInfo.current.stamp + "\n\n" + Bundle.main.bundleURL.path
-        NSApp.activate(ignoringOtherApps: true)
-        alert.runModal()
+        BuildInfo.current.showAbout()
     }
 
     private func buildStatusItem() {

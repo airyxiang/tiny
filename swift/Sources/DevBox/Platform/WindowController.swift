@@ -117,11 +117,34 @@ final class DevBoxPanel: NSPanel {
 
     // MARK: Show / hide
 
-    func toggle() { isVisible ? hide() : show() }
+    static func shouldHideOnToggle(visible: Bool, active: Bool, key: Bool, hasSheet: Bool) -> Bool {
+        visible && active && (key || hasSheet)
+    }
+
+    func toggle() {
+        if Self.shouldHideOnToggle(visible: isVisible, active: NSApp.isActive,
+                                   key: panel?.isKeyWindow == true, hasSheet: panel?.attachedSheet != nil) {
+            hide()
+        } else {
+            show()
+        }
+    }
+
+    func unlockMFA(_ session: MFASession) async {
+        let revision = presentationRevision
+        await session.unlock()
+        guard session.authorized, revision == presentationRevision, isVisible else { return }
+        bringToFront()
+    }
+
+    private func bringToFront() {
+        NSApp.activate(ignoringOtherApps: true)
+        panel?.makeKeyAndOrderFront(nil)
+    }
 
     func show() {
         guard let panel, let state else { return }
-        if isVisible { panel.makeKeyAndOrderFront(nil); focusSearch(); return }
+        if isVisible { bringToFront(); focusSearch(); return }
         presentationRevision += 1
         panel.orderOut(nil)
         isHiding = false
@@ -134,9 +157,8 @@ final class DevBoxPanel: NSPanel {
         setDrawerOffset(target.height, animated: false)
         panel.level = state.windowPinned ? .statusBar : .normal
         panel.alphaValue = CGFloat(state.windowOpacity) / 100
-        NSApp.activate(ignoringOtherApps: true)
         state.windowVisible = true
-        panel.makeKeyAndOrderFront(nil)
+        bringToFront()
         setDrawerOffset(0, animated: true)
         focusSearch()
     }
@@ -168,9 +190,9 @@ final class DevBoxPanel: NSPanel {
 
     private func installOutsideClickMonitor() {
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
-            guard let self else { return }
-            Task { @MainActor in
-                guard self.isVisible, let panel = self.panel else { return }
+            MainActor.assumeIsolated {
+                guard let self, self.isVisible, let panel = self.panel,
+                      self.state?.mfaSession.authenticating != true else { return }
                 let location = event.locationInWindow
                 let screenLocation: NSPoint
                 if let eventWindow = event.window {

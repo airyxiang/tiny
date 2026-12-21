@@ -207,7 +207,6 @@ struct FavoriteTagDialog: View {
             TextField("", text: $text)
                 .textFieldStyle(PanelFieldStyle())
                 .focused($focused)
-                .onSubmit(submit)
             HStack {
                 Spacer()
                 Button("取消") { dismiss() }
@@ -221,6 +220,7 @@ struct FavoriteTagDialog: View {
         .padding(18)
         .frame(width: 340)
         .background(SideStyle.dialogBackground)
+        .background(DialogReturnKey(submit: submit))
         .onAppear { text = initial; focused = true }
         .alert("错误", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("好") {}
